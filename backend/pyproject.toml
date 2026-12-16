@@ -4,7 +4,11 @@ version = "0.1.0"
 description = "Back end for the office hours queue"
 requires-python = ">=3.13"
 dependencies = [
+    "alembic>=1.20",
     "fastapi>=0.115",
+    "psycopg[binary]>=3.3",
+    "pydantic-settings>=2.16",
+    "sqlalchemy>=2.1",
     "uvicorn[standard]>=0.32",
 ]
 

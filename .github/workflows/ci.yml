@@ -26,6 +26,24 @@ jobs:
       matrix:
         # The oldest Python that pyproject.toml allows, and the one the Docker image uses.
         python: ['3.13', '3.15']
+    # A real PostgreSQL for the database tests, the same version Docker Compose uses.
+    # It lives only for this job, so its password is not a secret.
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_USER: office_hours
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: office_hours_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U office_hours -d office_hours_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://office_hours:ci-only@localhost:5432/office_hours_test
     defaults:
       run:
         working-directory: backend
@@ -48,6 +66,13 @@ jobs:
       - name: Test
         # -W error turns warnings (such as deprecations) into failures.
         run: pytest -W error
+      - name: Check the migrations run from the command line too
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          alembic downgrade base
+          alembic upgrade head
+          alembic check
 
   frontend:
     name: Front end

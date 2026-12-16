@@ -35,6 +35,7 @@ The database takes its password from `.env` the first time it starts. Changing `
 Needs Python 3.13 or newer.
 
 ```bash
+docker compose up --detach db           # the tests need PostgreSQL (see above)
 cd backend
 python3 -m venv .venv
 source .venv/bin/activate
@@ -45,6 +46,21 @@ uvicorn app.main:app --reload           # start the API on http://127.0.0.1:8000
 ```
 
 The interactive API docs are at http://127.0.0.1:8000/docs.
+
+The tests build their own database, `office_hours_test`, on the Docker Compose PostgreSQL, using the password in `.env`. They wipe it each run and never touch the `office_hours` database. To use another PostgreSQL, set `TEST_DATABASE_URL`; the database name must end in `_test`.
+
+### Database migrations
+
+The tables are defined in [`backend/app/models.py`](backend/app/models.py) and created by Alembic migrations in [`backend/migrations/versions`](backend/migrations/versions). Alembic reads the database address from `DATABASE_URL`:
+
+```bash
+cd backend
+export DATABASE_URL="postgresql+psycopg://office_hours:$(grep '^POSTGRES_PASSWORD=' ../.env | cut -d= -f2-)@localhost:5432/office_hours"
+alembic upgrade head                                   # create or update the tables
+alembic revision --autogenerate -m "describe change"   # after changing models.py
+```
+
+Read every generated migration before committing it. A test fails if `models.py` and the migrations don't match.
 
 ## Run the front end locally
 
@@ -63,7 +79,7 @@ npm run dev        # start the app on http://localhost:5173
 
 GitHub Actions runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on every pull request and every push to `main`:
 
-- **Back end:** ruff lint and formatting, then pytest, on Python 3.13 and 3.15.
+- **Back end:** ruff lint and formatting, then pytest against a PostgreSQL 19 container, then the migrations down and up again, on Python 3.13 and 3.15.
 - **Front end:** oxlint, Vitest, then the type check and production build.
 - **Docker Compose:** builds and starts all three containers, then checks the web page and the API through nginx.
 
