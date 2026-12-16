@@ -49,6 +49,23 @@ describe('joining the queue', () => {
     expect(screen.getByRole('heading', { name: 'Join the queue' })).toBeInTheDocument()
   })
 
+  it('clears each error as soon as the student fixes that field', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Join the queue' }))
+
+    await user.click(screen.getByRole('radio', { name: 'On Zoom' }))
+    expect(screen.queryByText('Choose where you are: in the room or on Zoom.')).not.toBeInTheDocument()
+    expect(screen.getByText('Tell the TA what you need help with.')).toBeInTheDocument()
+
+    const topic = screen.getByLabelText('What do you need help with?')
+    await user.type(topic, '  ')
+    expect(screen.getByText('Tell the TA what you need help with.')).toBeInTheDocument()
+    await user.type(topic, 'Lab 4')
+    expect(screen.queryByText('Tell the TA what you need help with.')).not.toBeInTheDocument()
+    expect(topic).not.toHaveAttribute('aria-invalid')
+  })
+
   it('rejects a topic that is only spaces', async () => {
     const user = userEvent.setup()
     render(<App />)
