@@ -29,6 +29,19 @@ uvicorn app.main:app --reload           # start the API on http://127.0.0.1:8000
 
 The interactive API docs are at http://127.0.0.1:8000/docs.
 
+## Run the front end locally
+
+Needs Node.js 22.22+, 24.15+ or 26+ (tested on 26). The screens use fake data until they are connected to the API.
+
+```bash
+cd frontend
+npm install
+npm test           # run the tests
+npm run lint       # lint
+npm run build      # type check and production build
+npm run dev        # start the app on http://localhost:5173
+```
+
 ## Docs
 
 - [Version 1 spec](docs/spec.md): roles, rules, screens, tables and API
