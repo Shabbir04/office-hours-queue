@@ -60,6 +60,7 @@ The resume numbers come straight from these tables: wait time is `called_at - jo
 | `POST /courses` | signed in | Creates a course; the creator becomes instructor |
 | `GET /courses` | signed in | Courses the user belongs to |
 | `POST /courses/join/{join_code}` | signed in | Adds the user to the course as a student |
+| `GET /courses/{course_id}/tas` | instructor | The TA list, for the course setup screen |
 | `POST /courses/{course_id}/tas` | instructor | Adds a TA by email |
 | `DELETE /courses/{course_id}/members/{user_id}` | instructor | Removes a TA or student |
 | `POST /courses/{course_id}/sessions` | TA | Opens a session |

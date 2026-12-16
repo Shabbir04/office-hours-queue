@@ -2,15 +2,20 @@ import os
 import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Annotated
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi import FastAPI, Header
 from fastapi.testclient import TestClient
 from sqlalchemy import URL, Engine, create_engine, make_url, text
 from sqlalchemy.orm import Session
 
-from app.main import create_app
+from app.auth import get_current_user
+from app.db import get_db
+from app.main import API_PREFIX, create_app
+from app.models import User
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -103,3 +108,65 @@ def db(engine: Engine) -> Iterator[Session]:
         finally:
             session.close()
             transaction.rollback()
+
+
+# ---------- Calling the API as someone ----------
+
+BASE_URL = f"http://testserver{API_PREFIX}"
+
+
+@pytest.fixture
+def make_user(db: Session) -> Callable[[str], User]:
+    """Add a user to the test database, e.g. make_user("ta@luc.edu")."""
+
+    def make(email: str) -> User:
+        user = User(email=email)
+        db.add(user)
+        db.flush()
+        return user
+
+    return make
+
+
+@pytest.fixture
+def test_clients() -> Iterator[list[TestClient]]:
+    """Closes every test client a test made."""
+    clients: list[TestClient] = []
+    yield clients
+    for client in clients:
+        client.close()
+
+
+def app_on_test_database(db: Session) -> FastAPI:
+    app = create_app()
+    app.dependency_overrides[get_db] = lambda: db
+    return app
+
+
+@pytest.fixture
+def client_as(db: Session, test_clients: list[TestClient]) -> Callable[[User], TestClient]:
+    """A test client that calls the API as the given user: client_as(student).get("/courses").
+
+    Only tests can pick the user this way. The real app has no such header.
+    """
+    app = app_on_test_database(db)
+
+    def test_user(x_test_user: Annotated[int, Header()]) -> User:
+        return db.get_one(User, x_test_user)
+
+    app.dependency_overrides[get_current_user] = test_user
+
+    def make(user: User) -> TestClient:
+        client = TestClient(app, base_url=BASE_URL, headers={"X-Test-User": str(user.id)})
+        test_clients.append(client)
+        return client
+
+    return make
+
+
+@pytest.fixture
+def anonymous(db: Session, test_clients: list[TestClient]) -> TestClient:
+    """A test client with nobody signed in, going through the app's real sign-in check."""
+    client = TestClient(app_on_test_database(db), base_url=BASE_URL)
+    test_clients.append(client)
+    return client

@@ -22,7 +22,7 @@ cp .env.example .env                # once, then set POSTGRES_PASSWORD in .env
 docker compose up --build           # start everything; Ctrl-C stops it
 ```
 
-Then open http://localhost:8080. nginx serves the web page and passes `/api/...` requests to the API, so the API is at http://localhost:8080/api/v1/health. The database listens on `localhost:5432`, reachable only from this computer.
+Then open http://localhost:8080. nginx serves the web page and passes `/api/...` requests to the API, so the API is at http://localhost:8080/api/v1/health. The API runs the database migrations each time it starts. The database listens on `localhost:5432`, reachable only from this computer.
 
 - `docker compose up --build --detach` starts everything in the background.
 - `docker compose down` stops it and keeps the database's data.
@@ -45,7 +45,7 @@ ruff check . && ruff format --check .   # lint and formatting
 uvicorn app.main:app --reload           # start the API on http://127.0.0.1:8000
 ```
 
-The interactive API docs are at http://127.0.0.1:8000/docs.
+The interactive API docs are at http://127.0.0.1:8000/docs. The course endpoints need the database: start uvicorn with `DATABASE_URL` set as shown under [Database migrations](#database-migrations). Until sign-in arrives in week 5 they answer 401 to everyone; the tests act as chosen users instead.
 
 The tests build their own database, `office_hours_test`, on the Docker Compose PostgreSQL, using the password in `.env`. They wipe it each run and never touch the `office_hours` database. To use another PostgreSQL, set `TEST_DATABASE_URL`; the database name must end in `_test`.
 

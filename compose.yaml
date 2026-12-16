@@ -29,7 +29,14 @@ services:
 
   api:
     build: ./backend
-    # The API doesn't use the database yet. Week 4 adds the tables and connects them.
+    environment:
+      # Only letters and digits in POSTGRES_PASSWORD, since it goes inside this URL.
+      DATABASE_URL: postgresql+psycopg://office_hours:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example first)}@db:5432/office_hours
+    # Bring the tables up to date first, then start the API.
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    depends_on:
+      db:
+        condition: service_healthy
     healthcheck:
       test:
         - CMD
