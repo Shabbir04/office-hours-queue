@@ -59,6 +59,14 @@ npm run build      # type check and production build
 npm run dev        # start the app on http://localhost:5173
 ```
 
+## Continuous integration
+
+GitHub Actions runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on every pull request and every push to `main`:
+
+- **Back end:** ruff lint and formatting, then pytest, on Python 3.13 and 3.15.
+- **Front end:** oxlint, Vitest, then the type check and production build.
+- **Docker Compose:** builds and starts all three containers, then checks the web page and the API through nginx.
+
 ## Docs
 
 - [Version 1 spec](docs/spec.md): roles, rules, screens, tables and API

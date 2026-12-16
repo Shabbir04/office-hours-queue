@@ -1,0 +1,100 @@
+# Checks every pull request and every push to main.
+# A change is ready to merge only when all jobs pass.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# CI only reads the code. It can't push, comment or change settings.
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the older, now-outdated run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Back end (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest Python that pyproject.toml allows, and the one the Docker image uses.
+        python: ['3.13', '3.15']
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      # Actions are pinned to exact commits, so a changed tag can't change what runs here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check .
+      - name: Check formatting
+        run: ruff format --check .
+      - name: Test
+        # -W error turns warnings (such as deprecations) into failures.
+        run: pytest -W error
+
+  frontend:
+    name: Front end
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint -- --deny-warnings
+      - name: Test
+        run: npm test
+      - name: Type check and build
+        run: npm run build
+
+  docker:
+    name: Docker Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Make a throwaway database password
+        # This database lives only for this run, so a random password is enough.
+        run: echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
+      - name: Build and start the database, API and web page
+        run: docker compose up --build --detach --wait --wait-timeout 180
+      - name: Check the web page and the API through nginx
+        run: |
+          curl --fail --silent --show-error http://localhost:8080/ | grep --quiet '<title>Office Hours Queue</title>'
+          curl --fail --silent --show-error http://localhost:8080/api/v1/health | grep --quiet '"status":"ok"'
+          echo "Web page and API both answered."
+      - name: Show container logs
+        if: failure()
+        run: docker compose logs
+      - name: Stop and delete everything
+        if: always()
+        run: docker compose down --volumes
