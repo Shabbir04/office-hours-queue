@@ -13,6 +13,22 @@ A live queue for university office hours. Students join from their phone with a 
 - **Delivery:** Docker Compose, GitHub Actions, AWS (EC2 and S3) managed with Terraform
 - **Monitoring:** Prometheus metrics in Grafana Cloud
 
+## Run the back end locally
+
+Needs Python 3.13 or newer.
+
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+pytest                                  # run the tests
+ruff check . && ruff format --check .   # lint and formatting
+uvicorn app.main:app --reload           # start the API on http://127.0.0.1:8000
+```
+
+The interactive API docs are at http://127.0.0.1:8000/docs.
+
 ## Docs
 
 - [Version 1 spec](docs/spec.md): roles, rules, screens, tables and API
