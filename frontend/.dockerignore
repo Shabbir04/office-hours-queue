@@ -1,0 +1,6 @@
+# Files Docker leaves out of the build. **/ means "in any folder".
+**/node_modules/
+dist/
+coverage/
+*.local
+.env

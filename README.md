@@ -2,7 +2,7 @@
 
 A live queue for university office hours. Students join from their phone with a topic and see their spot in line. TAs see who is next and call them in order, whether the student is in the room or on Zoom.
 
-**Status:** planning. Version 1 is due to launch in a Loyola University Chicago course in February 2027.
+**Status:** in development. Version 1 is due to launch in a Loyola University Chicago course in February 2027.
 
 ## Stack
 
@@ -12,6 +12,23 @@ A live queue for university office hours. Students join from their phone with a 
 - **Tests:** pytest, Vitest, Playwright
 - **Delivery:** Docker Compose, GitHub Actions, AWS (EC2 and S3) managed with Terraform
 - **Monitoring:** Prometheus metrics in Grafana Cloud
+
+## Run everything with Docker
+
+Needs Docker with Compose. One command starts the database (PostgreSQL), the API and the web page.
+
+```bash
+cp .env.example .env                # once, then set POSTGRES_PASSWORD in .env
+docker compose up --build           # start everything; Ctrl-C stops it
+```
+
+Then open http://localhost:8080. nginx serves the web page and passes `/api/...` requests to the API, so the API is at http://localhost:8080/api/v1/health. The database listens on `localhost:5432`, reachable only from this computer.
+
+- `docker compose up --build --detach` starts everything in the background.
+- `docker compose down` stops it and keeps the database's data.
+- `docker compose down --volumes` also deletes the data.
+
+The database takes its password from `.env` the first time it starts. Changing `.env` later doesn't change the database's password unless you also delete the data with `docker compose down --volumes`.
 
 ## Run the back end locally
 

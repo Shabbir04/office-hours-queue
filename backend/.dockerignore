@@ -1,0 +1,10 @@
+# Files Docker leaves out of the image. **/ means "in any folder".
+.venv/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+tests/
+.env
