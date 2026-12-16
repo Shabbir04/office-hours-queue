@@ -5,13 +5,13 @@ import secrets
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Response, status
-from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import STAFF, CurrentUser, Db, require_role
+from app.db import broken_rule
 from app.models import (
     Course,
     CourseMember,
@@ -103,9 +103,7 @@ def create_course(body: CourseCreate, user: CurrentUser, db: Db) -> CourseOut:
             break
         except IntegrityError as error:
             # Another course already has this join code (very unlikely): pick a new one.
-            if not isinstance(error.orig, UniqueViolation) or (
-                error.orig.diag.constraint_name != "uq_courses_join_code"
-            ):
+            if broken_rule(error) != "uq_courses_join_code":
                 raise
     else:
         raise RuntimeError("Couldn't find a free join code after 5 tries.")

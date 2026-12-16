@@ -65,7 +65,7 @@ The resume numbers come straight from these tables: wait time is `called_at - jo
 | `DELETE /courses/{course_id}/members/{user_id}` | instructor | Removes a TA or student |
 | `POST /courses/{course_id}/sessions` | TA | Opens a session |
 | `GET /courses/{course_id}/sessions/current` | member | The open session, if any |
-| `POST /sessions/{session_id}/close` | TA | Closes it; anyone still waiting is marked `left` |
+| `POST /sessions/{session_id}/close` | TA | Closes it; anyone still waiting is marked `left`, and a student already called stays `called` so the TA can still mark them `helped` or `no_show` |
 | `POST /sessions/{session_id}/entries` | student | Joins the queue with a topic and place |
 | `GET /sessions/{session_id}/entries` | TA | The full queue in order |
 | `GET /sessions/{session_id}/entries/me` | student | Their spot and how many are ahead |

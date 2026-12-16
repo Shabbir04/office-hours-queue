@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from functools import lru_cache
 
 from sqlalchemy import Engine, create_engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -20,3 +21,9 @@ def get_db() -> Iterator[Session]:
     """One database session per request. Endpoints call commit() to save their changes."""
     with Session(get_engine()) as session:
         yield session
+
+
+def broken_rule(error: IntegrityError) -> str | None:
+    """The name of the constraint or unique index that made PostgreSQL refuse a write."""
+    diag = getattr(error.orig, "diag", None)
+    return diag.constraint_name if diag is not None else None

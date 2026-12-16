@@ -2,6 +2,7 @@ import os
 import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Annotated
 
 import pytest
@@ -170,3 +171,35 @@ def anonymous(db: Session, test_clients: list[TestClient]) -> TestClient:
     client = TestClient(app_on_test_database(db), base_url=BASE_URL)
     test_clients.append(client)
     return client
+
+
+# ---------- A course with people in it ----------
+
+
+@pytest.fixture
+def course(
+    make_user: Callable[[str], User], client_as: Callable[[User], TestClient]
+) -> SimpleNamespace:
+    """A course set up through the API: its instructor, a TA, a student, and an outsider.
+
+    course.student is a test client signed in as the student; course.users.student is the user.
+    """
+    users = SimpleNamespace(
+        **{
+            name: make_user(f"{name}@luc.edu")
+            for name in ("instructor", "ta", "student", "outsider")
+        }
+    )
+    clients = {name: client_as(user) for name, user in vars(users).items()}
+
+    created = clients["instructor"].post(
+        "/courses",
+        json={"code": "COMP 330", "title": "Software Engineering", "term": "Spring 2027"},
+    )
+    assert created.status_code == 201
+    course_id, join_code = created.json()["id"], created.json()["join_code"]
+    added = clients["instructor"].post(f"/courses/{course_id}/tas", json={"email": "ta@luc.edu"})
+    assert added.status_code == 201
+    assert clients["student"].post(f"/courses/join/{join_code}").status_code == 201
+
+    return SimpleNamespace(id=course_id, join_code=join_code, users=users, **clients)
