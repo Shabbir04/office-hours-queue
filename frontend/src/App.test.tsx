@@ -231,3 +231,23 @@ describe('your courses', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 })
+
+describe('the feedback link', () => {
+  it('is there before signing in, for when the sign-in email never comes', async () => {
+    mockApi(SIGNED_OUT)
+    openAt('/')
+    const link = await screen.findByRole('link', { name: /^Send feedback/ })
+    expect(link).toHaveTextContent('Send feedback (opens GitHub in a new tab)')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(new URL(link.getAttribute('href')!).searchParams.get('page')).toBe('/')
+  })
+
+  it("names the page, but not a join link's code", async () => {
+    mockApi(SIGNED_OUT)
+    openAt('/join/AB12CD')
+    const link = await screen.findByRole('link', { name: /Send feedback/ })
+    expect(new URL(link.getAttribute('href')!).searchParams.get('page')).toBe('/join/(code hidden)')
+    expect(link.getAttribute('href')).not.toContain('AB12CD')
+  })
+})

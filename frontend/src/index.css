@@ -125,6 +125,18 @@ h2:focus {
   background-size: 28px 28px;
 }
 
+.site-footer {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 0 24px 32px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.site-footer a {
+  color: var(--ink);
+}
+
 .content-inner {
   max-width: 640px;
   margin: 0 auto;
@@ -816,6 +828,10 @@ button.rail-link {
 
   .content-inner {
     padding: 24px 16px 48px;
+  }
+
+  .site-footer {
+    padding: 0 16px 24px;
   }
 
   h1 {

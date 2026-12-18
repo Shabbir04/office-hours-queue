@@ -1,0 +1,41 @@
+# The app's "Send feedback" link opens this form, with the page filled in.
+name: Feedback
+description: Something didn't work, was confusing, or is missing.
+title: "Feedback: "
+labels: [feedback]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping make the queue better. **This page is public:** please don't include your email, student ID, grades, or anything about other students.
+  - type: dropdown
+    id: role
+    attributes:
+      label: I use the queue as a
+      options:
+        - Student
+        - TA
+        - Instructor
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, or what would help?
+      description: If something broke, what did you expect, and what did you see instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: blocking
+    attributes:
+      label: Did it stop you getting help (or helping) in office hours?
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: Filled in by the app's feedback link.

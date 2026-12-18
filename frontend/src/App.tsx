@@ -9,6 +9,7 @@ import { JoinCoursePage } from './pages/JoinCoursePage'
 import { SetupPage } from './pages/SetupPage'
 import { AFTER_SIGN_IN_KEY, SignInPage } from './pages/SignInPage'
 import { Link } from './components/Link'
+import { feedbackUrl } from './feedback'
 import { navigate, usePath } from './router'
 
 function Shell({ me, onSignOut, children }: { me: Me | null; onSignOut: () => void; children: ReactNode }) {
@@ -41,6 +42,12 @@ function Shell({ me, onSignOut, children }: { me: Me | null; onSignOut: () => vo
       </div>
       <main id="main" className="content" tabIndex={-1}>
         <div className="content-inner">{children}</div>
+        <footer className="site-footer">
+          Something wrong or missing?{' '}
+          <a href={feedbackUrl(path)} target="_blank" rel="noopener noreferrer">
+            Send feedback<span className="sr-only"> (opens GitHub in a new tab)</span>
+          </a>
+        </footer>
       </main>
     </div>
   )

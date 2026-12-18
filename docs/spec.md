@@ -33,6 +33,8 @@ Roles belong to a course, so one person can be a TA in one course and a student 
 
 All the screens work on a phone and with a keyboard and screen reader: each new page or screen moves focus to its heading, changes in the queue are announced (being called is announced at once), and the browser tab's title shows your place in line or how many are waiting. The Playwright tests check every screen with axe for WCAG 2.1 AA problems and join the queue with the keyboard only.
 
+**Feedback.** Every page, the sign-in page included, ends with a "Send feedback" link. It opens the GitHub issue form in `.github/ISSUE_TEMPLATE/feedback.yml` in a new tab, with the page filled in; a join link's code is replaced with "(code hidden)", since anyone with the code can join the course. Issues are public, so the form asks people not to include their email or anything about other students. Students need a GitHub account, and the repo must be public for them to see the form; until then, build with `VITE_FEEDBACK_URL` set to another form.
+
 ## Tables (PostgreSQL)
 
 | Table | Columns |
