@@ -11,10 +11,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same branch cancels the older, now-outdated run.
+# A newer push to a pull request cancels its older, now-outdated run. Runs on main
+# always finish, since they end in a deploy.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
@@ -143,9 +144,74 @@ jobs:
             frontend/playwright-report/
             frontend/test-results/
           retention-days: 7
+      - name: Production settings load (compose.yaml with deploy/compose.prod.yaml)
+        run: |
+          API_IMAGE=api:test WEB_IMAGE=web:test APP_VERSION=test \
+            docker compose -f compose.yaml -f deploy/compose.prod.yaml config --quiet
+      - name: Back up, check the backup restores, and restore it over the live database
+        env:
+          BACKUP_DIR: ${{ runner.temp }}/backups
+        run: |
+          scripts/backup.sh manual
+          backup=$(ls "$BACKUP_DIR"/*-manual.dump)
+          scripts/restore.sh check "$backup"
+          scripts/restore.sh replace "$backup" --yes
+          scripts/smoke-test.sh
+      - name: End-to-end tests again, through the server's HTTPS nginx config
+        run: |
+          deploy/test-nginx.sh start
+          APP_URL=https://localhost:8443 docker compose up --detach --wait api
+          cd frontend
+          E2E_BASE_URL=https://localhost:8443 E2E_IGNORE_HTTPS_ERRORS=1 npx playwright test
       - name: Show container logs
         if: failure()
         run: docker compose logs
       - name: Stop and delete everything
         if: always()
-        run: docker compose down --volumes
+        run: |
+          deploy/test-nginx.sh stop
+          docker compose down --volumes
+
+  infra:
+    name: Terraform and shell scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff infra
+      - name: terraform validate
+        run: |
+          for stack in infra/bootstrap infra/aws; do
+            terraform -chdir="$stack" init -backend=false -input=false
+            terraform -chdir="$stack" validate
+          done
+      - name: tflint, with the AWS rules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm -v "$PWD/infra:/data" -w /data -e GITHUB_TOKEN \
+            --entrypoint sh ghcr.io/terraform-linters/tflint:v0.66.0 \
+            -c 'tflint --init && tflint --recursive --config /data/.tflint.hcl'
+      - name: shellcheck
+        run: |
+          docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.12.0 -x \
+            scripts/*.sh deploy/*.sh infra/aws/user_data.sh
+      - name: Rehearse the server install in Ubuntu 24.04, first deploy and redeploy
+        run: deploy/test-install.sh
+
+  deploy:
+    name: Deploy
+    needs: [backend, frontend, docker, infra]
+    # Only for pushes to main, and only once the AWS settings exist (docs/deploy.md).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy.yml

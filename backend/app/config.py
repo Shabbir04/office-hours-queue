@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     # a quiet queue from a dead connection.
     live_ping_seconds: float = Field(25, gt=0)
 
+    # The git commit being run. The deploy sets it; on a laptop it stays "dev".
+    app_version: str = "dev"
+
     @property
     def secure_cookies(self) -> bool:
         return self.app_url.startswith("https://")

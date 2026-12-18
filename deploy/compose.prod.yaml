@@ -1,0 +1,22 @@
+# The live server's settings, on top of compose.yaml. deploy/install.sh runs:
+#   docker compose -f compose.yaml -f deploy/compose.prod.yaml --env-file /opt/ohq/.env up
+# Images come from ECR, built by CI for one commit, instead of being built here.
+
+services:
+  db:
+    restart: unless-stopped
+
+  api:
+    image: ${API_IMAGE:?Set API_IMAGE}
+    restart: unless-stopped
+    environment:
+      APP_VERSION: ${APP_VERSION:?Set APP_VERSION}
+      # Gmail when deploy/install.sh found its app password in SSM; otherwise
+      # empty, and sign-in links go to the API's log.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+
+  web:
+    image: ${WEB_IMAGE:?Set WEB_IMAGE}
+    restart: unless-stopped

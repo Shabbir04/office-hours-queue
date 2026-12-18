@@ -1,0 +1,12 @@
+[Unit]
+Description=Nightly database backup
+
+[Timer]
+# 08:30 UTC is 2:30 or 3:30 AM in Chicago, when no office hours run.
+OnCalendar=*-*-* 08:30:00 UTC
+RandomizedDelaySec=10m
+# A server that was off at backup time backs up as soon as it starts.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

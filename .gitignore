@@ -31,6 +31,7 @@ test-results/
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+backend.hcl
 crash.log
 
 # Editors and macOS

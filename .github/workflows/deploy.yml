@@ -1,0 +1,109 @@
+# Deploys to the AWS server that infra/aws makes. CI calls it after every check passes
+# on main; it can also run by hand from the Actions tab, where "version" redeploys an
+# older commit (that's how to roll back).
+#
+# It does nothing until the repository variables from `terraform output github_variables`
+# are set. AWS trusts GitHub's short-lived sign-in for main only, so no AWS key is stored.
+name: Deploy
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Full commit SHA to deploy. Leave empty for the newest commit on main.
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  id-token: write
+
+# bash with pipefail, so a failed command inside a pipe fails the step.
+defaults:
+  run:
+    shell: bash
+
+# One deploy at a time, and never cancel one halfway.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to AWS
+    if: vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+      RELEASES_BUCKET: ${{ vars.RELEASES_BUCKET }}
+      INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+      APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+      VERSION: ${{ inputs.version || github.sha }}
+    steps:
+      - name: Check what to deploy
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Deploys run only from main."; exit 1; }
+          [[ "$VERSION" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::version must be a full commit SHA."; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.VERSION }}
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Build and push the images (skipped when this commit's images exist)
+        run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+          for part in api:backend web:frontend; do
+            repo="ohq-${part%%:*}"
+            image="$ECR_REGISTRY/$repo:$VERSION"
+            if aws ecr describe-images --repository-name "$repo" --image-ids "imageTag=$VERSION" > /dev/null 2>&1; then
+              echo "$image already exists"
+            else
+              docker build --tag "$image" "${part#*:}"
+              docker push --quiet "$image"
+            fi
+          done
+      - name: Upload the deploy files
+        run: |
+          tar -czf "$RUNNER_TEMP/release.tar.gz" compose.yaml deploy scripts
+          aws s3 cp --only-show-errors "$RUNNER_TEMP/release.tar.gz" "s3://$RELEASES_BUCKET/$VERSION.tar.gz"
+      - name: Install on the server through SSM
+        run: |
+          script="set -eu
+          release=/opt/ohq/releases/$VERSION
+          rm -rf \"\$release\"
+          mkdir -p \"\$release\"
+          aws s3 cp --region $AWS_REGION --only-show-errors s3://$RELEASES_BUCKET/$VERSION.tar.gz - | tar -xz -C \"\$release\"
+          \"\$release/deploy/install.sh\" $VERSION"
+          parameters=$(jq -n --arg script "$script" \
+            '{commands: ($script | split("\n") | map(sub("^ +"; ""))), executionTimeout: ["900"]}')
+          id=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
+            --comment "Deploy ${VERSION:0:12}" --parameters "$parameters" \
+            --query Command.CommandId --output text)
+          echo "SSM command $id"
+
+          deadline=$((SECONDS + 960))
+          while :; do
+            status=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" \
+              --query Status --output text 2> /dev/null || echo Pending)
+            case "$status" in Pending | InProgress | Delayed) ;; *) break ;; esac
+            if [ "$SECONDS" -ge "$deadline" ]; then status=TimedOut; break; fi
+            sleep 10
+          done
+          aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" \
+            --query StandardOutputContent --output text
+          aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" \
+            --query StandardErrorContent --output text >&2
+          [ "$status" = Success ] || { echo "::error::The install on the server ended with: $status"; exit 1; }
+      - name: Check the live site
+        run: |
+          health=$(curl --fail --silent --show-error --retry 5 --retry-all-errors "https://$APP_DOMAIN/api/v1/health")
+          echo "$health"
+          jq -e --arg version "$VERSION" '.version == $version' <<< "$health" > /dev/null \
+            || { echo "::error::https://$APP_DOMAIN doesn't run $VERSION"; exit 1; }
+          echo "Deployed \`${VERSION:0:12}\` to https://$APP_DOMAIN" >> "$GITHUB_STEP_SUMMARY"
