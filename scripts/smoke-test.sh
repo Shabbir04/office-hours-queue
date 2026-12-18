@@ -42,10 +42,12 @@ pass "a non-luc.edu address is refused"
   -d "{\"email\": \"$EMAIL\"}" "$WEB/api/v1/auth/magic-link")" = 202 ] || fail "magic link"
 token=""
 for _ in $(seq 1 20); do
-  body="$(curl --silent "$MAILPIT/api/v1/message/latest" | json "['Text']" 2>/dev/null || true)"
-  if grep --quiet "$EMAIL" <<<"$(curl --silent "$MAILPIT/api/v1/message/latest")"; then
-    token="$(grep --only-matching 'signin#token=[A-Za-z0-9_-]*' <<<"$body" | cut -d= -f2)"
-    break
+  # One fetch for both checks: with two, a new email could land in between.
+  latest="$(curl --silent "$MAILPIT/api/v1/message/latest" || true)"
+  if grep --quiet "$EMAIL" <<<"$latest"; then
+    body="$(json "['Text']" <<<"$latest" 2>/dev/null || true)"
+    token="$(grep --only-matching 'signin#token=[A-Za-z0-9_-]*' <<<"$body" | cut -d= -f2 || true)"
+    [ -n "$token" ] && break
   fi
   sleep 0.5
 done
