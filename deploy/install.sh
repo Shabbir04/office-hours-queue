@@ -41,6 +41,9 @@ smtp_username=$(setting smtp_username)
 # Google shows app passwords in groups of four; the spaces aren't part of it.
 smtp_password=$(setting smtp_password | tr -d ' ')
 mail_from=$(setting mail_from)
+grafana_url=$(setting grafana_cloud_prometheus_url)
+grafana_user=$(setting grafana_cloud_prometheus_user)
+grafana_key=$(setting grafana_cloud_api_key)
 
 [[ "$domain" =~ ^[a-z0-9.-]+$ ]] || fail "/ohq/domain is missing. Run terraform apply in infra/aws."
 [ -n "$registry" ] && [ -n "$bucket" ] && [ -n "$email" ] \
@@ -61,6 +64,18 @@ if [ -n "$smtp_username" ] && [ -n "$smtp_password" ]; then
 else
   echo "No Gmail app password in SSM yet: sign-in links will go to the API's log."
 fi
+files=(-f "$release/compose.yaml" -f "$release/deploy/compose.prod.yaml")
+monitoring=""
+if [ -n "$grafana_url" ] && [ -n "$grafana_user" ] && [ -n "$grafana_key" ]; then
+  files+=(-f "$release/monitoring/compose.monitoring.yaml")
+  monitoring="GRAFANA_CLOUD_PROMETHEUS_URL=$grafana_url
+GRAFANA_CLOUD_PROMETHEUS_USER=$grafana_user
+GRAFANA_CLOUD_API_KEY=$grafana_key
+OHQ_INSTANCE=$domain"
+  echo "Sending metrics to Grafana Cloud."
+else
+  echo "No Grafana Cloud settings in SSM yet: metrics stay on the server."
+fi
 cat > "$app/.env.new" <<ENV
 POSTGRES_PASSWORD=$password
 APP_URL=https://$domain
@@ -72,14 +87,16 @@ SMTP_HOST=$smtp_host
 SMTP_USERNAME=$smtp_username
 SMTP_PASSWORD=$smtp_password
 MAIL_FROM=${mail_from:-Office Hours Queue <$smtp_username>}
+$monitoring
 ENV
 mv "$app/.env.new" "$app/.env"
 printf 'BACKUP_BUCKET=%s\nAWS_DEFAULT_REGION=%s\n' "$bucket" "$AWS_DEFAULT_REGION" > "$app/backup.env"
 umask 022
+# Backups leave their time here for node_exporter (the "backup missed" alert).
+mkdir -p /var/lib/node_exporter/textfile
 
 compose() {
-  docker compose --project-name "$project" --env-file "$app/.env" \
-    -f "$release/compose.yaml" -f "$release/deploy/compose.prod.yaml" "$@"
+  docker compose --project-name "$project" --env-file "$app/.env" "${files[@]}" "$@"
 }
 
 say "Pulling version $version"

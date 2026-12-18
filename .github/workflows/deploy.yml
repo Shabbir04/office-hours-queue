@@ -70,7 +70,7 @@ jobs:
           done
       - name: Upload the deploy files
         run: |
-          tar -czf "$RUNNER_TEMP/release.tar.gz" compose.yaml deploy scripts
+          tar -czf "$RUNNER_TEMP/release.tar.gz" compose.yaml deploy scripts monitoring
           aws s3 cp --only-show-errors "$RUNNER_TEMP/release.tar.gz" "s3://$RELEASES_BUCKET/$VERSION.tar.gz"
       - name: Install on the server through SSM
         run: |

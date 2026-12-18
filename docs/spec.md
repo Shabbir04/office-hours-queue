@@ -53,7 +53,7 @@ The resume numbers come straight from these tables: wait time is `called_at - jo
 
 | Method and path | Who | What it does |
 |---|---|---|
-| `GET /health` | anyone | Returns `{"status": "ok"}` |
+| `GET /health` | anyone | Returns `{"status": "ok", "version": "<git commit>"}`; the deploy checks the version |
 | `POST /auth/magic-link` | anyone | Emails a sign-in link to a luc.edu address (other addresses get 422); every luc.edu address gets the same 202, so it doesn't reveal who has an account; at most 5 links per address per 15 minutes (429) |
 | `POST /auth/verify` | anyone | Trades the link's token for an HttpOnly, SameSite=Lax session cookie |
 | `POST /auth/logout` | anyone | Ends this browser's session |
@@ -85,6 +85,8 @@ Every endpoint checks the role, and tests prove a student can't call TA endpoint
 **Cross-site requests.** Browsers send an `Origin` header with every POST, PATCH and DELETE. The API refuses those from any origin other than `APP_URL`, on top of the SameSite=Lax cookie. The live WebSocket checks `Origin` too, since SameSite cookies don't protect WebSockets.
 
 **Live updates.** Every endpoint that changes a queue sends a PostgreSQL `NOTIFY` with the course id inside its transaction, so it goes out only if the change commits. Each API process keeps one connection that `LISTEN`s and wakes the WebSockets watching that course. Each one reads the course again as that person may see it and sends the whole state, never a diff, so a page that reconnects is up to date with its first message. With nothing changing, the server sends `{"type": "ping"}` every 25 seconds; the page treats 60 seconds of silence as a dead connection. It reconnects after 1, 2, 5, 10, then every 15 seconds (plus up to 30% at random, so a whole class doesn't reconnect at once), and at once when the device comes back online. Close code 4401 means signed out (the page goes to sign-in) and 4404 means not in the course; the page stops reconnecting for both. Because the signal goes through PostgreSQL, live updates work with any number of API processes.
+
+**Metrics.** The API serves Prometheus metrics on its own port (9464), never under `/api`, and the port isn't published outside Docker's network. Request counts and timings are labelled by route pattern (`/api/v1/courses/{course_id}`), never by id, user or email, so the number of series stays small and no personal data leaves the server. Queue metrics come from a database query at each scrape, not from counts kept in memory, so a restart doesn't reset them. Details and alerts: [monitoring.md](monitoring.md).
 
 ## Not in version 1
 

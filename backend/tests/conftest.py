@@ -1,6 +1,7 @@
 import os
 import re
 from collections.abc import Callable, Iterator
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated
@@ -10,15 +11,15 @@ from alembic import command
 from alembic.config import Config
 from fastapi import FastAPI, Header
 from fastapi.testclient import TestClient
-from sqlalchemy import URL, Engine, create_engine, make_url, text
+from sqlalchemy import URL, Engine, create_engine, func, make_url, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.auth import get_current_user
+from app.auth import SESSION_COOKIE, get_current_user, hash_token, new_token
 from app.config import Settings
 from app.db import get_db
 from app.mail import Mailer
 from app.main import API_PREFIX, create_app
-from app.models import Base, User
+from app.models import AuthSession, Base, User
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -287,3 +288,49 @@ def live_app(
     # Entering the client runs the app's startup, which starts the listener.
     with TestClient(app, base_url=BASE_URL) as client:
         yield client
+
+
+# ---------- Signed-in people and a course, for tests with real commits ----------
+
+
+def sign_in(committed: sessionmaker[Session], email: str) -> dict[str, str]:
+    """A signed-in browser's Cookie header, made without the email round trip."""
+    token = new_token()
+    with committed() as db:
+        user = User(email=email, name=email.split("@")[0].title())
+        db.add(user)
+        db.flush()
+        db.add(
+            AuthSession(
+                user_id=user.id,
+                token_hash=hash_token(token),
+                expires_at=func.now() + timedelta(days=1),
+            )
+        )
+        db.commit()
+    return {"Cookie": f"{SESSION_COOKIE}={token}"}
+
+
+@pytest.fixture
+def people(live_app: TestClient, committed: sessionmaker[Session]) -> SimpleNamespace:
+    """An instructor, a TA, a student and an outsider, and a course with office hours open."""
+    p = SimpleNamespace(
+        instructor=sign_in(committed, "prof@luc.edu"),
+        ta=sign_in(committed, "ta@luc.edu"),
+        student=sign_in(committed, "ana@luc.edu"),
+        other_student=sign_in(committed, "ben@luc.edu"),
+        outsider=sign_in(committed, "out@luc.edu"),
+    )
+    course = live_app.post(
+        "/courses",
+        json={"code": "COMP 330", "title": "Software Eng", "term": "Spring 2027"},
+        headers=p.instructor,
+    ).json()
+    assert live_app.post(
+        f"/courses/{course['id']}/tas", json={"email": "ta@luc.edu"}, headers=p.instructor
+    ).is_success
+    for student in (p.student, p.other_student):
+        assert live_app.post(f"/courses/join/{course['join_code']}", headers=student).is_success
+    session = live_app.post(f"/courses/{course['id']}/sessions", headers=p.ta).json()
+    p.course_id, p.session_id = course["id"], session["id"]
+    return p

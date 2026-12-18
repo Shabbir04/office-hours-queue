@@ -1,0 +1,206 @@
+# promtool test rules monitoring/alerts.test.yml
+# Each alert fires when it should and stays quiet when it shouldn't.
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: the API stops answering
+    interval: 1m
+    input_series:
+      - series: 'up{job="ohq-api", instance="ohq-app"}'
+        values: '1 1 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: AppDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: AppDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: ohq-api, instance: ohq-app}
+            exp_annotations: {summary: "The API isn't answering Alloy's scrapes."}
+
+  - name: no metrics at all
+    interval: 1m
+    input_series:
+      - series: 'up{job="node", instance="ohq-app"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: NoMetrics
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: NoMetrics
+        exp_alerts:
+          - exp_labels: {severity: critical, job: ohq-api}
+            exp_annotations: {summary: "No metrics from the server for 5 minutes. The server or Alloy is down."}
+
+  - name: the database is unreachable
+    interval: 1m
+    input_series:
+      - series: 'ohq_database_up{job="ohq-api", instance="ohq-app"}'
+        values: '1 0 0 0 0'
+      - series: 'pg_up{job="postgres", instance="ohq-app"}'
+        values: '1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: DatabaseDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: ohq-api, instance: ohq-app}
+            exp_annotations: {summary: "The database can't be reached."}
+
+  - name: live updates stop
+    interval: 1m
+    input_series:
+      - series: 'ohq_live_listener_up{job="ohq-api", instance="ohq-app"}'
+        values: '1 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LiveUpdatesDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: ohq-api, instance: ohq-app}
+            exp_annotations: {summary: "The API stopped listening for queue changes. Pages won't update by themselves."}
+
+  - name: 10% of requests fail
+    interval: 1m
+    input_series:
+      - series: 'ohq_http_requests_total{status="200"}'
+        values: '0+54x20'
+      - series: 'ohq_http_requests_total{status="500"}'
+        values: '0+6x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HighErrorRate
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "Over 5% of requests are failing with server errors."}
+
+  - name: 2% of requests fail
+    interval: 1m
+    input_series:
+      - series: 'ohq_http_requests_total{status="200"}'
+        values: '0+49x20'
+      - series: 'ohq_http_requests_total{status="500"}'
+        values: '0+1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HighErrorRate
+        exp_alerts: []
+
+  - name: a few failures in a quiet hour
+    interval: 1m
+    input_series:
+      # One request every 4 minutes, and each fails: every request fails, but at a
+      # quarter of a request a minute it's one student retrying, not an outage.
+      - series: 'ohq_http_requests_total{status="500"}'
+        values: '0 0 0 0 1 1 1 1 2 2 2 2 3 3 3 3 4 4 4 4 5 5 5 5 6 6 6 6 7 7 7'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: HighErrorRate
+        exp_alerts: []
+
+  - name: responses are slow
+    interval: 1m
+    input_series:
+      # Each minute, 100 requests: 10 under 0.3 s, the other 90 under 1 s.
+      - series: 'ohq_http_request_duration_seconds_bucket{le="0.3"}'
+        values: '0+10x30'
+      - series: 'ohq_http_request_duration_seconds_bucket{le="1"}'
+        values: '0+100x30'
+      - series: 'ohq_http_request_duration_seconds_bucket{le="+Inf"}'
+        values: '0+100x30'
+      - series: 'ohq_http_request_duration_seconds_count'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: SlowResponses
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: SlowResponses
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: "95% of requests should take under 300 ms, and they don't."}
+
+  - name: responses are fast
+    interval: 1m
+    input_series:
+      # 99 of every 100 under 0.3 s.
+      - series: 'ohq_http_request_duration_seconds_bucket{le="0.3"}'
+        values: '0+99x30'
+      - series: 'ohq_http_request_duration_seconds_bucket{le="1"}'
+        values: '0+100x30'
+      - series: 'ohq_http_request_duration_seconds_bucket{le="+Inf"}'
+        values: '0+100x30'
+      - series: 'ohq_http_request_duration_seconds_count'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SlowResponses
+        exp_alerts: []
+
+  - name: a sign-in email fails
+    interval: 1m
+    input_series:
+      - series: 'ohq_signin_emails_total{result="failed", job="ohq-api"}'
+        values: '0 0 0 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: SignInEmailsFailing
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: SignInEmailsFailing
+        exp_alerts:
+          - exp_labels: {severity: critical, result: failed, job: ohq-api}
+            exp_annotations: {summary: "Sign-in emails are failing to send. People can't sign in."}
+
+  - name: the disk fills up
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{mountpoint="/", job="node"}'
+        values: '30x10 10x30'
+      - series: 'node_filesystem_size_bytes{mountpoint="/", job="node"}'
+        values: '100x40'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: DiskAlmostFull
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: DiskAlmostFull
+        exp_alerts:
+          - exp_labels: {severity: warning, mountpoint: /, job: node}
+            exp_annotations: {summary: "The server's disk is over 80% full."}
+
+  - name: backups stop
+    interval: 1m
+    input_series:
+      # The last backup finished at time 0 and none since (28 hours of samples).
+      - series: 'ohq_backup_last_success_timestamp_seconds{job="node"}'
+        values: '0x1680'
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: BackupMissed
+        exp_alerts: []
+      - eval_time: 27h
+        alertname: BackupMissed
+        exp_alerts:
+          - exp_labels: {severity: critical, job: node}
+            exp_annotations: {summary: "No database backup has finished in over 26 hours."}
+
+  - name: a backup never ran
+    interval: 1m
+    input_series:
+      - series: 'up{job="node", instance="ohq-app"}'
+        values: '1x1680'
+    alert_rule_test:
+      - eval_time: 20h
+        alertname: BackupNeverRan
+        exp_alerts: []
+      - eval_time: 27h
+        alertname: BackupNeverRan
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "The server has run for over 26 hours without a database backup."}

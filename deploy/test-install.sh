@@ -34,6 +34,11 @@ case "$name $*" in
  {"name": "/ohq/smtp_username", "value": "queue@gmail.com"},
  {"name": "/ohq/smtp_password", "value": "abcd efgh ijkl mnop"}]
 JSON
+    if [ -f /tmp/grafana-on ]; then
+      echo '[{"name": "/ohq/grafana_cloud_prometheus_url", "value": "https://prometheus.example/api/prom/push"},'
+      echo ' {"name": "/ohq/grafana_cloud_prometheus_user", "value": "123456"},'
+      echo ' {"name": "/ohq/grafana_cloud_api_key", "value": "glc_secret"}]'
+    fi
     ;;
   "aws ecr get-login-password"*) echo secret ;;
   "docker login"*) cat > /dev/null ;;
@@ -60,7 +65,7 @@ fail() { echo "FAILED: $*" >&2; exit 1; }
 deploy() {
   local version=$1
   mkdir -p "/opt/ohq/releases/$version"
-  cp -R /repo/compose.yaml /repo/deploy /repo/scripts "/opt/ohq/releases/$version/"
+  cp -R /repo/compose.yaml /repo/deploy /repo/scripts /repo/monitoring "/opt/ohq/releases/$version/"
   : > /tmp/calls
   "/opt/ohq/releases/$version/deploy/install.sh" "$version" > "/tmp/out-$version" 2>&1 \
     || { cat "/tmp/out-$version"; fail "install.sh $version"; }
@@ -89,8 +94,13 @@ grep -q "docker compose --project-name office-hours-queue --env-file /opt/ohq/.e
 [ -f /etc/systemd/system/ohq-backup.timer ] && grep -q "enable --now ohq-backup.timer" /tmp/calls || fail "backup timer"
 grep -qx "BACKUP_BUCKET=ohq-backups-123-us-east-2" /opt/ohq/backup.env || fail "backup.env"
 pass "starts the app, points current at it, schedules backups"
+! grep -q "compose.monitoring.yaml" /tmp/calls || fail "no monitoring without Grafana Cloud settings"
+! grep -q "GRAFANA" /opt/ohq/.env || fail "no Grafana settings in .env yet"
+[ -d /var/lib/node_exporter/textfile ] || fail "folder for the backup metric"
+pass "without Grafana Cloud settings, monitoring stays off"
 
 second=2222222222222222222222222222222222222222
+touch /tmp/grafana-on
 deploy $second
 [ "$(grep ^POSTGRES_PASSWORD= /opt/ohq/.env)" = "$password" ] || fail "keeps the database password"
 ! grep -q "certbot" /tmp/calls || fail "no new certificate when one exists"
@@ -100,4 +110,9 @@ grep -q "aws s3 cp --only-show-errors .*s3://ohq-backups-123-us-east-2/backups/"
 [ "$(readlink /opt/ohq/current)" = "/opt/ohq/releases/$second" ] || fail "current moves to the new release"
 grep -q "is live at https://ohq-test.duckdns.org" "/tmp/out-$second" || fail "says it's live"
 pass "redeploy keeps the password and certificate, backs up first, moves current"
+grep -q -- "-f /opt/ohq/releases/$second/monitoring/compose.monitoring.yaml up --detach" /tmp/calls \
+  || fail "monitoring added once Grafana Cloud settings exist"
+grep -qx "GRAFANA_CLOUD_API_KEY=glc_secret" /opt/ohq/.env || fail "Grafana key in .env"
+grep -qx "OHQ_INSTANCE=ohq-test.duckdns.org" /opt/ohq/.env || fail "instance named after the site"
+pass "with Grafana Cloud settings, monitoring starts"
 INSIDE

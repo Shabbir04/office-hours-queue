@@ -14,6 +14,7 @@ from app.api.fields import LucEmail, required_text
 from app.auth import SESSION_COOKIE, hash_token, new_token
 from app.config import Settings
 from app.mail import Mailer
+from app.metrics import Metrics
 from app.models import AuthSession, CourseMember, LoginToken, Role, User
 
 router = APIRouter(tags=["sign-in"])
@@ -78,8 +79,8 @@ def me_out(db: Db, user: User) -> MeOut:
     )
 
 
-def send_sign_in_email(mailer: Mailer, to: str, link: str, minutes: int) -> None:
-    """Runs after the 202 answer. A failure is logged; the person can ask for a new link."""
+def send_sign_in_email(mailer: Mailer, metrics: Metrics, to: str, link: str, minutes: int) -> None:
+    """Runs after the 202 answer. A failure is logged and counted; the person can ask again."""
     body = (
         "Hi,\n\n"
         "Open this link to sign in to Office Hours Queue. It works once, "
@@ -89,7 +90,10 @@ def send_sign_in_email(mailer: Mailer, to: str, link: str, minutes: int) -> None
     try:
         mailer.send(to, "Your Office Hours Queue sign-in link", body)
     except Exception:
+        metrics.sign_in_emails.labels(result="failed").inc()
         log.exception("Couldn't send the sign-in email to %s", to)
+    else:
+        metrics.sign_in_emails.labels(result="sent").inc()
 
 
 @router.post(
@@ -136,7 +140,12 @@ def request_magic_link(
     # The web page then sends it to POST /auth/verify when the person presses Sign in.
     link = f"{settings.app_url}/signin#token={token}"
     background.add_task(
-        send_sign_in_email, mailer_of(request), body.email, link, settings.login_link_minutes
+        send_sign_in_email,
+        mailer_of(request),
+        request.app.state.metrics,
+        body.email,
+        link,
+        settings.login_link_minutes,
     )
     return Message(detail=LINK_SENT)
 

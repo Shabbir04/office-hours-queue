@@ -1,0 +1,13 @@
+# For monitoring/test.sh only: a local Prometheus stands in for Grafana Cloud. It takes
+# Alloy's pushes and loads the alert rules, so both are checked against real metrics.
+services:
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.test.yml
+      - --web.enable-remote-write-receiver
+    volumes:
+      - ./monitoring/prometheus.test.yml:/etc/prometheus/prometheus.test.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"

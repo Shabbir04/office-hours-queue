@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
@@ -133,7 +133,7 @@ def leave_queue(session_id: int, user: CurrentUser, db: Db) -> None:
     "/sessions/{session_id}/call-next",
     responses={409: {"description": "No one is waiting."}},
 )
-def call_next(session_id: int, user: CurrentUser, db: Db) -> EntryOut:
+def call_next(session_id: int, user: CurrentUser, db: Db, request: Request) -> EntryOut:
     """Call the student who has waited longest. TAs and the instructor."""
     session = require_session_role(db, session_id, user, *STAFF)
 
@@ -152,7 +152,11 @@ def call_next(session_id: int, user: CurrentUser, db: Db) -> EntryOut:
     entry.called_by = user.id
     queue_changed(db, session.course_id)
     db.commit()
-    return finished_entry_out(db, entry.id)
+    called = finished_entry_out(db, entry.id)
+    if called.called_at is not None:
+        wait = (called.called_at - called.joined_at).total_seconds()
+        request.app.state.metrics.queue_wait.observe(max(wait, 0))
+    return called
 
 
 @router.patch(

@@ -11,7 +11,7 @@ A live queue for university office hours. Students join from their phone with a 
 - **Database:** PostgreSQL, with Alembic migrations
 - **Tests:** pytest, Vitest, Playwright
 - **Delivery:** Docker Compose, GitHub Actions, AWS (EC2, S3, ECR, SSM) managed with Terraform, nginx with Let's Encrypt
-- **Monitoring:** Prometheus metrics in Grafana Cloud
+- **Monitoring:** Prometheus metrics, Grafana Alloy, node_exporter and postgres_exporter, into Grafana Cloud
 
 ## Run everything with Docker
 
@@ -114,8 +114,8 @@ GitHub Actions runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on ev
 
 - **Back end:** ruff lint and formatting, then pytest against a PostgreSQL 19 container, then the migrations down and up again, on Python 3.13 and 3.15.
 - **Front end:** oxlint, Vitest, then the type check and production build.
-- **Docker Compose:** builds and starts the containers, then runs `scripts/smoke-test.sh`: the web page, the API through nginx, the migrations, and a real magic-link sign-in read from Mailpit. Then it recreates only the API and checks nginx still reaches it, and runs the Playwright tests in Chromium. Next it backs up the database, restores the backup into a scratch database and then over the live one, and runs the Playwright tests again through the server's HTTPS nginx config. A failed run keeps the Playwright report and traces as an artifact for 7 days.
-- **Terraform and shell scripts:** `terraform fmt` and `validate`, tflint with the AWS rules, shellcheck, and a rehearsal of the server's install script in Ubuntu 24.04.
+- **Docker Compose:** builds and starts the containers, then runs `scripts/smoke-test.sh`: the web page, the API through nginx, the migrations, and a real magic-link sign-in read from Mailpit. Then it recreates only the API and checks nginx still reaches it, and runs the Playwright tests in Chromium. Next it backs up the database, restores the backup into a scratch database and then over the live one, and runs the Playwright tests again through the server's HTTPS nginx config. Last, `monitoring/test.sh` runs the monitoring containers with a local Prometheus in place of Grafana Cloud. A failed run keeps the Playwright report and traces as an artifact for 7 days.
+- **Terraform, monitoring config and shell scripts:** `terraform fmt` and `validate`, tflint with the AWS rules, shellcheck, promtool tests for every alert, and a rehearsal of the server's install script in Ubuntu 24.04.
 - **Deploy:** on pushes to `main`, after every other job passes, [`deploy.yml`](.github/workflows/deploy.yml) builds the images and installs them on the AWS server. It's skipped until the AWS setup in [docs/deploy.md](docs/deploy.md) is done.
 
 ## Deploying
@@ -126,3 +126,4 @@ The live server is one EC2 instance made by Terraform ([`infra/`](infra)). Every
 
 - [Version 1 spec](docs/spec.md): roles, rules, screens, tables and API
 - [Deploying to AWS](docs/deploy.md): setup, costs, day-to-day operations, restores
+- [Monitoring](docs/monitoring.md): metrics, alerts, the Grafana Cloud setup

@@ -40,6 +40,9 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-Office Hours Queue <queue@localhost>}
+      # Prometheus metrics, on their own port. It isn't published: only containers on
+      # this network (the metrics collector) can reach it, and nginx never forwards it.
+      METRICS_PORT: 9464
     # Bring the tables up to date first, then start the API.
     command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
     depends_on:

@@ -163,6 +163,8 @@ jobs:
           APP_URL=https://localhost:8443 docker compose up --detach --wait api
           cd frontend
           E2E_BASE_URL=https://localhost:8443 E2E_IGNORE_HTTPS_ERRORS=1 npx playwright test
+      - name: Monitoring, with a local Prometheus in place of Grafana Cloud
+        run: monitoring/test.sh
       - name: Show container logs
         if: failure()
         run: docker compose logs
@@ -173,7 +175,7 @@ jobs:
           docker compose down --volumes
 
   infra:
-    name: Terraform and shell scripts
+    name: Terraform, monitoring config and shell scripts
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -202,7 +204,17 @@ jobs:
       - name: shellcheck
         run: |
           docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.12.0 -x \
-            scripts/*.sh deploy/*.sh infra/aws/user_data.sh
+            scripts/*.sh deploy/*.sh monitoring/*.sh infra/aws/user_data.sh
+      - name: Alert rules pass their promtool tests
+        run: |
+          docker run --rm -v "$PWD/monitoring:/m:ro" -w /m --entrypoint promtool \
+            prom/prometheus:v3.17.0 check rules alerts.yml
+          docker run --rm -v "$PWD/monitoring:/m:ro" -w /m --entrypoint promtool \
+            prom/prometheus:v3.17.0 test rules alerts.test.yml
+      - name: Alloy config is well-formed
+        run: |
+          docker run --rm -v "$PWD/monitoring:/m:ro" --entrypoint /bin/alloy \
+            grafana/alloy:v1.23.0 fmt /m/config.alloy > /dev/null
       - name: Rehearse the server install in Ubuntu 24.04, first deploy and redeploy
         run: deploy/test-install.sh
 

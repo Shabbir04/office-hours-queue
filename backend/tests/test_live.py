@@ -6,38 +6,18 @@ NOTIFY only when a transaction commits.
 
 import time
 from collections.abc import Callable
-from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, text
+from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.websockets import WebSocketDisconnect
 
-from app.auth import SESSION_COOKIE, hash_token, new_token
+from app.auth import SESSION_COOKIE
 from app.live import Hub
-from app.models import AuthSession, User
 
 LIVE = "/api/v1/courses/{}/live"
-
-
-def sign_in(committed: sessionmaker[Session], email: str) -> dict[str, str]:
-    """A signed-in browser's Cookie header, made without the email round trip."""
-    token = new_token()
-    with committed() as db:
-        user = User(email=email, name=email.split("@")[0].title())
-        db.add(user)
-        db.flush()
-        db.add(
-            AuthSession(
-                user_id=user.id,
-                token_hash=hash_token(token),
-                expires_at=func.now() + timedelta(days=1),
-            )
-        )
-        db.commit()
-    return {"Cookie": f"{SESSION_COOKIE}={token}"}
 
 
 def next_state(ws) -> dict:  # noqa: ANN001
@@ -78,31 +58,6 @@ def closed_with(ws) -> int:  # noqa: ANN001
     with pytest.raises(WebSocketDisconnect) as closed:
         next_state(ws)
     return closed.value.code
-
-
-@pytest.fixture
-def people(live_app: TestClient, committed: sessionmaker[Session]) -> SimpleNamespace:
-    """An instructor, a TA, a student and an outsider, and a course with office hours open."""
-    p = SimpleNamespace(
-        instructor=sign_in(committed, "prof@luc.edu"),
-        ta=sign_in(committed, "ta@luc.edu"),
-        student=sign_in(committed, "ana@luc.edu"),
-        other_student=sign_in(committed, "ben@luc.edu"),
-        outsider=sign_in(committed, "out@luc.edu"),
-    )
-    course = live_app.post(
-        "/courses",
-        json={"code": "COMP 330", "title": "Software Eng", "term": "Spring 2027"},
-        headers=p.instructor,
-    ).json()
-    assert live_app.post(
-        f"/courses/{course['id']}/tas", json={"email": "ta@luc.edu"}, headers=p.instructor
-    ).is_success
-    for student in (p.student, p.other_student):
-        assert live_app.post(f"/courses/join/{course['join_code']}", headers=student).is_success
-    session = live_app.post(f"/courses/{course['id']}/sessions", headers=p.ta).json()
-    p.course_id, p.session_id = course["id"], session["id"]
-    return p
 
 
 # ---------- Live updates ----------

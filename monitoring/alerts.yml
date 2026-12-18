@@ -1,0 +1,98 @@
+# Alert rules, in Prometheus format, for Grafana Cloud (see docs/monitoring.md for how
+# to upload them). monitoring/alerts.test.yml tests each one with promtool.
+groups:
+  - name: office-hours-queue
+    rules:
+      # ---------- Is it up? ----------
+      - alert: AppDown
+        expr: up{job="ohq-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: The API isn't answering Alloy's scrapes.
+
+      - alert: NoMetrics
+        expr: absent(up{job="ohq-api"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: No metrics from the server for 5 minutes. The server or Alloy is down.
+
+      - alert: DatabaseDown
+        expr: ohq_database_up == 0 or pg_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: The database can't be reached.
+
+      - alert: LiveUpdatesDown
+        expr: ohq_live_listener_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: The API stopped listening for queue changes. Pages won't update by themselves.
+
+      # ---------- Is it working well? ----------
+      - alert: HighErrorRate
+        # Over 5% of answers are server errors, with at least a request a minute.
+        expr: |
+          (
+            sum(rate(ohq_http_requests_total{status=~"5.."}[5m]))
+              / sum(rate(ohq_http_requests_total[5m]))
+          ) > 0.05
+          and sum(rate(ohq_http_requests_total[5m])) > 1/60
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Over 5% of requests are failing with server errors.
+
+      - alert: SlowResponses
+        # The slowest 5% of answers take over 300 ms, with at least a request a minute.
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(ohq_http_request_duration_seconds_bucket[5m]))) > 0.3
+          and sum(rate(ohq_http_request_duration_seconds_count[5m])) > 1/60
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 95% of requests should take under 300 ms, and they don't.
+
+      - alert: SignInEmailsFailing
+        expr: increase(ohq_signin_emails_total{result="failed"}[15m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: Sign-in emails are failing to send. People can't sign in.
+
+      # ---------- The server ----------
+      - alert: DiskAlmostFull
+        expr: |
+          1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} > 0.8
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: The server's disk is over 80% full.
+
+      - alert: BackupMissed
+        # Backups run nightly; 26 hours allows for a late one.
+        expr: time() - ohq_backup_last_success_timestamp_seconds > 26 * 3600
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: No database backup has finished in over 26 hours.
+
+      - alert: BackupNeverRan
+        # The server reports metrics, but no backup has ever finished on it.
+        expr: absent(ohq_backup_last_success_timestamp_seconds) and on() (up{job="node"} == 1)
+        for: 26h
+        labels:
+          severity: critical
+        annotations:
+          summary: The server has run for over 26 hours without a database backup.

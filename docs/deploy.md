@@ -128,6 +128,10 @@ It backs up the current database first, stops the API, restores, and starts the 
 
 **If the server is lost:** run `terraform apply -replace=aws_instance.app` (the Elastic IP, and so DuckDNS, stays the same). Then run the Deploy workflow, and `restore.sh replace latest` as above.
 
+## Monitoring
+
+Metrics, the dashboard and alerts are in [monitoring.md](monitoring.md). They start on the next deploy after you add the Grafana Cloud settings to SSM.
+
 ## Security
 
 - Only ports 80 and 443 are open. Admin access goes through SSM Session Manager, which AWS logs.

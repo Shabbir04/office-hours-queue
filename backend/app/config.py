@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     # The git commit being run. The deploy sets it; on a laptop it stays "dev".
     app_version: str = "dev"
 
+    # Prometheus metrics are served on this port, apart from the API, so nginx never
+    # passes them to the internet. 0 turns the metrics server off (tests).
+    metrics_port: int = Field(0, ge=0, le=65535)
+    # All addresses, so other containers (the metrics collector) can reach it.
+    metrics_address: str = "0.0.0.0"
+
     @property
     def secure_cookies(self) -> bool:
         return self.app_url.startswith("https://")

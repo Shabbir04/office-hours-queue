@@ -1,0 +1,58 @@
+# Metrics for Grafana Cloud, on top of compose.yaml. deploy/install.sh adds this file
+# once the Grafana Cloud settings are in SSM. Nothing here is reachable from outside:
+# Alloy collects inside Docker's network and pushes the metrics out to Grafana Cloud.
+# (Paths are relative to compose.yaml, the first file.)
+
+services:
+  alloy:
+    image: grafana/alloy:v1.23.0
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --storage.path=/var/lib/alloy/data
+      - --server.http.listen-addr=127.0.0.1:12345
+      - --disable-reporting
+    environment:
+      GRAFANA_CLOUD_PROMETHEUS_URL: ${GRAFANA_CLOUD_PROMETHEUS_URL:?Set GRAFANA_CLOUD_PROMETHEUS_URL}
+      GRAFANA_CLOUD_PROMETHEUS_USER: ${GRAFANA_CLOUD_PROMETHEUS_USER:?Set GRAFANA_CLOUD_PROMETHEUS_USER}
+      GRAFANA_CLOUD_API_KEY: ${GRAFANA_CLOUD_API_KEY:?Set GRAFANA_CLOUD_API_KEY}
+      OHQ_INSTANCE: ${OHQ_INSTANCE:-ohq-app}
+      OHQ_SCRAPE_INTERVAL: ${OHQ_SCRAPE_INTERVAL:-30s}
+    volumes:
+      - ./monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      # Metrics wait here if Grafana Cloud can't be reached for a while.
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      - api
+      - node-exporter
+      - postgres-exporter
+    restart: unless-stopped
+
+  # The server: CPU, memory, disk. The whole disk is visible read-only under /host, so
+  # disk use is the server's, not the container's. Backups leave their time in
+  # NODE_TEXTFILE_DIR for the "backup missed" alert (scripts/backup.sh).
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    command:
+      - --path.rootfs=/host
+      - --collector.textfile.directory=/textfile
+    pid: host
+    volumes:
+      - /:/host:ro
+      - ${NODE_TEXTFILE_DIR:-/var/lib/node_exporter/textfile}:/textfile:ro
+    restart: unless-stopped
+
+  # PostgreSQL: up, connections, database size, transactions.
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+    environment:
+      DATA_SOURCE_URI: db:5432/office_hours?sslmode=disable
+      DATA_SOURCE_USER: office_hours
+      DATA_SOURCE_PASS: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  alloy-data:

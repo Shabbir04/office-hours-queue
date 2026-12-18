@@ -17,6 +17,7 @@ from app.config import Settings, get_settings
 from app.db import get_engine
 from app.live import Hub, Listener
 from app.mail import Mailer, mailer_for
+from app.metrics import HttpMetrics, Metrics, serve_in_background
 
 API_PREFIX = "/api/v1"
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -44,6 +45,7 @@ async def listen_for_queue_changes(app: FastAPI) -> AsyncIterator[None]:
         yield
         return
     listener = Listener(settings.database_url, app.state.hub)
+    app.state.listener = listener
     task = asyncio.create_task(listener.run())
     try:
         # Start answering requests once listening, so no change made right after a
@@ -59,17 +61,46 @@ async def listen_for_queue_changes(app: FastAPI) -> AsyncIterator[None]:
             await task
 
 
+@contextlib.asynccontextmanager
+async def serve_metrics(app: FastAPI) -> AsyncIterator[None]:
+    """Serve Prometheus metrics on their own port while the API runs."""
+    port = app.state.settings.metrics_port
+    if not port:
+        yield
+        return
+    settings = app.state.settings
+    server = serve_in_background(app.state.metrics.registry, settings.metrics_address, port)
+    log.info("Serving metrics on port %d.", port)
+    try:
+        yield
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@contextlib.asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async with serve_metrics(app), listen_for_queue_changes(app):
+        yield
+
+
 def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -> FastAPI:
     """Build the FastAPI app. Tests call this to get a fresh app with their own settings."""
     settings = settings or get_settings()
-    app = FastAPI(
-        title="Office Hours Queue API", version="0.1.0", lifespan=listen_for_queue_changes
-    )
+    app = FastAPI(title="Office Hours Queue API", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.mailer = mailer or mailer_for(settings)
     app.state.hub = Hub()
     # Live connections open a short database session for each update (tests swap this).
     app.state.open_db = lambda: Session(get_engine())
+    app.state.listener = None
+    app.state.metrics = Metrics(
+        open_db=lambda: app.state.open_db(),
+        live_connections=lambda: app.state.hub.connections,
+        listener_up=lambda: (
+            app.state.listener is not None and app.state.listener.listening.is_set()
+        ),
+    )
 
     @app.middleware("http")
     async def refuse_cross_site_changes(
@@ -84,6 +115,9 @@ def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -
         if request.method in UNSAFE_METHODS and origin and origin != settings.app_origin:
             return JSONResponse({"detail": "Cross-site request refused."}, status_code=403)
         return await call_next(request)
+
+    # Added last, so it runs first and also counts what the check above refuses.
+    app.add_middleware(HttpMetrics, metrics=app.state.metrics, prefix=API_PREFIX)
 
     routers = (health_router, auth_router, courses_router, sessions_router, entries_router)
     for router in (*routers, live_router):
