@@ -18,13 +18,13 @@ fail() { echo "FAILED: $*" >&2; exit 1; }
 status_of() { curl --silent --output /dev/null --write-out '%{http_code}' "$@"; }
 json() { python3 -c "import json, sys; print(json.load(sys.stdin)$1)"; }
 
-curl --fail --silent "$WEB/" | grep --quiet '<title>Office Hours Queue</title>' || fail "web page"
+grep --quiet '<title>Office Hours Queue</title>' <<< "$(curl --fail --silent "$WEB/")" || fail "web page"
 pass "the web page loads"
 
-curl --fail --silent "$WEB/api/v1/health" | grep --quiet '"status":"ok"' || fail "health"
+grep --quiet '"status":"ok"' <<< "$(curl --fail --silent "$WEB/api/v1/health")" || fail "health"
 pass "the API answers through nginx"
 
-docker compose exec -T api alembic current 2>/dev/null | grep --quiet '(head)' || fail "migrations"
+grep --quiet '(head)' <<< "$(docker compose exec -T api alembic current 2>/dev/null)" || fail "migrations"
 pass "the database migrations are applied"
 
 [ "$(status_of "$WEB/api/v1/courses")" = 401 ] || fail "/courses without sign-in"
