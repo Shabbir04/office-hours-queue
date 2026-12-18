@@ -185,6 +185,7 @@ None of these reached users, since the app isn't live yet. Each one has a test n
 | Dec 18, 2026 | With 200 students in the load test, 26% of requests failed and joining took up to 2.5 minutes | After every change, all 200 pages read the course at once and used all 15 database connections | At most 4 pages read at once (`a7ec19d`), tested in `test_live.py` |
 | Dec 18, 2026 | Trivy found 4 critical CVEs in the web image's nginx | Its base image, `nginxinc/nginx-unprivileged`, had stopped getting updates in October | nginx's official image, run as the same non-root user; Trivy runs in CI now |
 | Dec 18, 2026 | The API wouldn't start on Kubernetes | The image named its user (`appuser`), and Kubernetes needs a number to check it isn't root | `USER 10001` (`49aa4c2`) |
+| Dec 18, 2026 | A front-end test failed in CI on a change that only touched the README | It checked the page's heading had focus the moment the heading appeared, which can be just before React's effect focuses it | Wait for the focus, in all five tests that did this (`c79162e`) |
 
 ## Docs
 
