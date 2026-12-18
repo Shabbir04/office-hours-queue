@@ -21,6 +21,25 @@ export interface Course {
   join_code: string | null
 }
 
+/** A course's numbers for a period, from GET /courses/{id}/stats (the instructor only). */
+export interface StatsPeriod {
+  sessions: number
+  joined: number
+  students_helped: number
+  visits_helped: number
+  no_shows: number
+  /** null when nobody was called in the period. */
+  average_wait_minutes: number | null
+  /** Hours of the day (0 to 23) when students joined; hours with nobody are left out. */
+  busiest_hours: { hour: number; students: number }[]
+}
+
+export interface CourseStats {
+  timezone: string
+  last_week: StatsPeriod
+  all_time: StatsPeriod
+}
+
 export interface OfficeHoursSession {
   id: number
   course_id: number

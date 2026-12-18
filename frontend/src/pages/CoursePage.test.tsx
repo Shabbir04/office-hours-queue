@@ -192,6 +192,18 @@ describe('the TA screen', () => {
     expect(screen.getByText(/2 students are waiting\./)).toBeInTheDocument()
     expect(document.title).toBe('(2) COMP 330 · Office Hours Queue')
     expect(screen.getByRole('link', { name: 'Join link' })).toHaveAttribute('href', '/courses/1/setup')
+    expect(screen.queryByRole('link', { name: 'Stats' })).not.toBeInTheDocument()
+  })
+
+  it('gives the instructor the setup page and the stats', async () => {
+    const { live } = openCourse()
+    live.sendState({ ...taState(), course: makeCourse({ role: 'instructor', join_code: 'ABCD2345' }) })
+
+    expect(await screen.findByRole('link', { name: 'Course setup and join link' })).toHaveAttribute(
+      'href',
+      '/courses/1/setup',
+    )
+    expect(screen.getByRole('link', { name: 'Stats' })).toHaveAttribute('href', '/courses/1/stats')
   })
 
   it('calls the next student and marks them helped', async () => {

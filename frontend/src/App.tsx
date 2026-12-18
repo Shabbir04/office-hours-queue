@@ -7,6 +7,7 @@ import { CoursePage } from './pages/CoursePage'
 import { HomePage } from './pages/HomePage'
 import { JoinCoursePage } from './pages/JoinCoursePage'
 import { SetupPage } from './pages/SetupPage'
+import { StatsPage } from './pages/StatsPage'
 import { AFTER_SIGN_IN_KEY, SignInPage } from './pages/SignInPage'
 import { Link } from './components/Link'
 import { feedbackUrl } from './feedback'
@@ -58,6 +59,8 @@ function Page({ path, me, onMe }: { path: string; me: Me; onMe: (me: Me) => void
   if (join) return <JoinCoursePage code={join[1]} />
   const setup = path.match(/^\/courses\/(\d+)\/setup$/)
   if (setup) return <SetupPage key={setup[1]} courseId={Number(setup[1])} />
+  const stats = path.match(/^\/courses\/(\d+)\/stats$/)
+  if (stats) return <StatsPage key={stats[1]} courseId={Number(stats[1])} />
   const course = path.match(/^\/courses\/(\d+)$/)
   // The key gives each course its own page state and live connection.
   if (course) return <CoursePage key={course[1]} courseId={Number(course[1])} />

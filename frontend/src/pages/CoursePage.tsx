@@ -68,6 +68,11 @@ export function CoursePage({ courseId }: { courseId: number }) {
               {course.role === 'instructor' ? 'Course setup and join link' : 'Join link'}
             </Link>
           )}
+          {course.role === 'instructor' && (
+            <Link className="header-link" to={`/courses/${course.id}/stats`}>
+              Stats
+            </Link>
+          )}
         </div>
       </PageHeader>
       {staff ? (

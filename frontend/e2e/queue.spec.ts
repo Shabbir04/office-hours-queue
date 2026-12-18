@@ -142,6 +142,14 @@ test('a student joins, is called and helped, and both windows stay in sync', asy
   await expect(me.getByRole('heading', { name: 'Join the queue' })).toBeVisible()
   await expect(ta.getByRole('region', { name: 'Called' })).toHaveCount(0)
   await expect(waiting.getByText(/No one is waiting yet/)).toBeVisible()
+
+  // The instructor's stats count the visit.
+  await ta.getByRole('link', { name: 'Stats' }).click()
+  await expect(ta.getByRole('heading', { name: 'Course stats', level: 1 })).toBeFocused()
+  await expect(ta.getByRole('row', { name: 'Students helped 1 1' })).toBeVisible()
+  await expect(ta.getByRole('row', { name: 'Office hours held 1 1' })).toBeVisible()
+  await expect(ta.getByRole('table')).toHaveCount(2)
+  await expectNoAccessibilityProblems(ta)
 })
 
 test('a page that loses its connection reconnects and catches up', async ({

@@ -1,6 +1,7 @@
 from functools import lru_cache
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -31,6 +32,9 @@ class Settings(BaseSettings):
     # a quiet queue from a dead connection.
     live_ping_seconds: float = Field(25, gt=0)
 
+    # The instructor's stats page shows the busiest hours in this time zone.
+    timezone: str = "America/Chicago"
+
     # The git commit being run. The deploy sets it; on a laptop it stays "dev".
     app_version: str = "dev"
 
@@ -39,6 +43,15 @@ class Settings(BaseSettings):
     metrics_port: int = Field(0, ge=0, le=65535)
     # All addresses, so other containers (the metrics collector) can reach it.
     metrics_address: str = "0.0.0.0"
+
+    @field_validator("timezone")
+    @classmethod
+    def known_timezone(cls, name: str) -> str:
+        try:
+            ZoneInfo(name)
+        except (ValueError, ZoneInfoNotFoundError):
+            raise ValueError(f"{name!r} isn't a time zone, such as America/Chicago") from None
+        return name
 
     @property
     def secure_cookies(self) -> bool:

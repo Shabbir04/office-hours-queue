@@ -13,6 +13,7 @@ from app.api.entries import router as entries_router
 from app.api.health import router as health_router
 from app.api.live import router as live_router
 from app.api.sessions import router as sessions_router
+from app.api.stats import router as stats_router
 from app.config import Settings, get_settings
 from app.db import get_engine
 from app.live import Hub, Listener
@@ -119,7 +120,14 @@ def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -
     # Added last, so it runs first and also counts what the check above refuses.
     app.add_middleware(HttpMetrics, metrics=app.state.metrics, prefix=API_PREFIX)
 
-    routers = (health_router, auth_router, courses_router, sessions_router, entries_router)
+    routers = (
+        health_router,
+        auth_router,
+        courses_router,
+        sessions_router,
+        entries_router,
+        stats_router,
+    )
     for router in (*routers, live_router):
         app.include_router(router, prefix=API_PREFIX)
     return app

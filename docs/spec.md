@@ -12,7 +12,7 @@ Roles belong to a course, so one person can be a TA in one course and a student 
 |---|---|
 | Student | Sign in with a luc.edu email, join an open session with a topic and a place (in person or Zoom), see their spot in line, leave the queue |
 | TA | Open and close a session, see the queue update live, call the next student, mark them helped or no-show |
-| Instructor | Create a course, add and remove TAs by email, do everything a TA can |
+| Instructor | Create a course, add and remove TAs by email, see the course's numbers (version 1.1), do everything a TA can |
 
 ## Rules
 
@@ -30,6 +30,7 @@ Roles belong to a course, so one person can be a TA in one course and a student 
 2. **My spot:** "You're number 3 in line", with a Leave button. Updates live.
 3. **TA queue:** the waiting list in order, with Call next, Helped and No-show buttons, and Open or Close session.
 4. **Course setup:** course name and term, the join link and QR code, the TA list.
+5. **Course stats** (instructor only, added in week 10): office hours held, students helped, average wait and no-shows for the last 7 days and all time, and the busiest hours of the day in Chicago time.
 
 All the screens work on a phone and with a keyboard and screen reader: each new page or screen moves focus to its heading, changes in the queue are announced (being called is announced at once), and the browser tab's title shows your place in line or how many are waiting. The Playwright tests check every screen with axe for WCAG 2.1 AA problems and join the queue with the keyboard only.
 
@@ -68,6 +69,7 @@ The resume numbers come straight from these tables: wait time is `called_at - jo
 | `GET /courses/{course_id}/tas` | instructor | The TA list, for the course setup screen |
 | `POST /courses/{course_id}/tas` | instructor | Adds a TA by email |
 | `DELETE /courses/{course_id}/members/{user_id}` | instructor | Removes a TA or student |
+| `GET /courses/{course_id}/stats` | instructor | The stats screen's numbers for the last 7 days and all time, counted from the tables as below; busiest hours are in `TIMEZONE` (default America/Chicago) |
 | `POST /courses/{course_id}/sessions` | TA | Opens a session |
 | `GET /courses/{course_id}/sessions/current` | member | The open session, if any |
 | `POST /sessions/{session_id}/close` | TA | Closes it; anyone still waiting is marked `left`, and a student already called stays `called` so the TA can still mark them `helped` or `no_show` |

@@ -1,4 +1,4 @@
-// A small router: the app has five pages, so it doesn't need a routing library.
+// A small router: the app has six pages, so it doesn’t need a routing library.
 
 import { useSyncExternalStore } from 'react'
 

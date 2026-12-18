@@ -36,3 +36,16 @@ export function waitingFor(iso: string, now: number): string {
 export function clockTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
+
+/** 9 → "9 AM", 13 → "1 PM", 0 → "12 AM". */
+export function clockHour(hour: number): string {
+  const suffix = hour < 12 ? 'AM' : 'PM'
+  return `${hour % 12 === 0 ? 12 : hour % 12} ${suffix}`
+}
+
+/** 9 → "9 to 10 AM", 11 → "11 AM to 12 PM". */
+export function hourRange(hour: number): string {
+  const start = clockHour(hour)
+  const end = clockHour((hour + 1) % 24)
+  return start.slice(-2) === end.slice(-2) ? `${start.slice(0, -3)} to ${end}` : `${start} to ${end}`
+}
