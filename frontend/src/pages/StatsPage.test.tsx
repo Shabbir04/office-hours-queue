@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { CourseStats, StatsPeriod } from '../api/types'
 import { makeCourse, mockApi } from '../test/fakes'
@@ -52,7 +52,9 @@ describe('the stats page', () => {
     mockApi({ 'GET /courses/1': { body: instructorCourse }, 'GET /courses/1/stats': { body: stats } })
     render(<StatsPage courseId={1} />)
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Course stats' })).toHaveFocus()
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Course stats' })
+    // The heading can appear a moment before the effect that focuses it runs.
+    await waitFor(() => expect(heading).toHaveFocus())
     expect(document.title).toBe('Stats · COMP 330 · Office Hours Queue')
     const [numbers, hours] = screen.getAllByRole('table')
     expect(rowsOf(numbers)).toEqual([

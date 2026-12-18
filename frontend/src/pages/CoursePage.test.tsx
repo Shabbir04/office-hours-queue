@@ -51,7 +51,8 @@ describe('the student screen', () => {
     await user.type(screen.getByLabelText('What do you need help with?'), '  Lab 4, question 2 ')
     await user.click(screen.getByRole('button', { name: 'Join the queue' }))
 
-    expect(await screen.findByRole('heading', { name: "You're in line" })).toHaveFocus()
+    const inLine = await screen.findByRole('heading', { name: "You're in line" })
+    await waitFor(() => expect(inLine).toHaveFocus())
     expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
       topic: 'Lab 4, question 2',
       place: 'zoom',
@@ -99,7 +100,8 @@ describe('the student screen', () => {
 
     await user.click(screen.getByRole('button', { name: 'Leave the queue' }))
 
-    expect(await screen.findByRole('heading', { name: 'Join the queue' })).toHaveFocus()
+    const joinHeading = await screen.findByRole('heading', { name: 'Join the queue' })
+    await waitFor(() => expect(joinHeading).toHaveFocus())
     expect(screen.getByText('You left the queue.')).toBeInTheDocument()
     expect(calls.some((call) => call.method === 'DELETE')).toBe(true)
   })

@@ -25,7 +25,7 @@ describe('signing in', () => {
     await user.click(screen.getByRole('button', { name: 'Email me a sign-in link' }))
 
     const heading = await screen.findByRole('heading', { name: 'Check your inbox' })
-    expect(heading).toHaveFocus()
+    await waitFor(() => expect(heading).toHaveFocus())
     expect(screen.getByText('ana@luc.edu')).toBeInTheDocument()
     expect(calls.at(-1)).toEqual({
       method: 'POST',
@@ -149,7 +149,8 @@ describe('your courses', () => {
     })
     openAt('/')
 
-    expect(await screen.findByRole('heading', { name: 'Your courses', level: 1 })).toHaveFocus()
+    const heading = await screen.findByRole('heading', { name: 'Your courses', level: 1 })
+    await waitFor(() => expect(heading).toHaveFocus())
     const links = await screen.findAllByRole('link', { name: /COMP/ })
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/courses/1', '/courses/2'])
     expect(links[1]).toHaveTextContent('TA')
