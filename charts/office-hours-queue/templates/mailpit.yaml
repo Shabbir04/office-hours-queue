@@ -1,0 +1,61 @@
+{{- if .Values.mailpit.enabled }}
+# A local inbox for sign-in emails, for tests. Port 8025 is its web page and API.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ohq.fullname" . }}-mailpit
+  labels:
+    {{- include "ohq.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "ohq.selector" (list $ "mailpit") | nindent 4 }}
+  ports:
+    - name: smtp
+      port: 1025
+    - name: http
+      port: 8025
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ohq.fullname" . }}-mailpit
+  labels:
+    {{- include "ohq.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mailpit
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "ohq.selector" (list $ "mailpit") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ohq.selector" (list $ "mailpit") | nindent 8 }}
+    spec:
+      securityContext:
+        {{- include "ohq.podSecurity" . | nindent 8 }}
+        runAsUser: 1000
+      containers:
+        - name: mailpit
+          image: {{ .Values.mailpit.image }}
+          ports:
+            - name: smtp
+              containerPort: 1025
+            - name: http
+              containerPort: 8025
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.mailpit.resources | nindent 12 }}
+          securityContext:
+            {{- include "ohq.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

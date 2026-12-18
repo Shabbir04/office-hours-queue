@@ -1,0 +1,9 @@
+apiVersion: v2
+name: office-hours-queue
+description: >-
+  Office Hours Queue on Kubernetes: the API, the web page, PostgreSQL on a persistent
+  volume, and an Ingress. Practice for a local kind cluster; the live app runs on one
+  server with Docker Compose (see the README for why).
+type: application
+version: 0.1.0
+appVersion: "1.0"

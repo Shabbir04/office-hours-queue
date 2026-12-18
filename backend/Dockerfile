@@ -21,8 +21,9 @@ COPY migrations ./migrations
 COPY app ./app
 
 # Run as a normal user, not root, so a bug in the app can't take over the container.
+# By number, so Kubernetes can check it isn't root (runAsNonRoot).
 RUN useradd --system --uid 10001 --no-create-home appuser
-USER appuser
+USER 10001
 
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,0 +1,10 @@
+# A one-node kind cluster for trying the Helm chart. Traefik, the ingress controller,
+# listens on node port 30080, which kind forwards to http://localhost:8088.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8088
+        listenAddress: 127.0.0.1

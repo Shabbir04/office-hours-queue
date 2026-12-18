@@ -12,6 +12,7 @@ A live queue for university office hours. Students join from their phone with a 
 - **Tests:** pytest, Vitest, Playwright
 - **Delivery:** Docker Compose, GitHub Actions, AWS (EC2, S3, ECR, SSM) managed with Terraform, nginx with Let's Encrypt
 - **Monitoring:** Prometheus metrics, Grafana Alloy, node_exporter and postgres_exporter, into Grafana Cloud
+- **Kubernetes practice:** a Helm chart, tested on a kind cluster in CI
 
 ## Run everything with Docker
 
@@ -116,14 +117,20 @@ GitHub Actions runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on ev
 - **Front end:** oxlint, Vitest, then the type check and production build.
 - **Docker Compose:** builds and starts the containers, then runs `scripts/smoke-test.sh`: the web page, the API through nginx, the migrations, and a real magic-link sign-in read from Mailpit. Then `scripts/test-api-moves.sh` replaces the API with a container at a new address, as a deploy can, and checks nginx reaches it as soon as it's up. Then it runs the Playwright tests in Chromium. Next it backs up the database, restores the backup into a scratch database and then over the live one, and runs the Playwright tests again through the server's HTTPS nginx config. Last, `monitoring/test.sh` runs the monitoring containers with a local Prometheus in place of Grafana Cloud. A failed run keeps the Playwright report and traces as an artifact for 7 days.
 - **Terraform, monitoring config and shell scripts:** `terraform fmt` and `validate`, `terraform test` (only ports 80 and 443 are open to the internet), tflint with the AWS rules, shellcheck, promtool tests for every alert, a check that the dashboards match `monitoring/dashboards/make.py`, the Alloy config's format, and a rehearsal of the server's install script in Ubuntu 24.04.
+- **Kubernetes:** makes a kind cluster, installs the Helm chart with Traefik as the ingress controller, runs the Playwright tests through the Ingress, replaces the database pod and checks the data survived, then runs Playwright again. See [docs/kubernetes.md](docs/kubernetes.md).
 - **Deploy:** on pushes to `main`, after every other job passes, [`deploy.yml`](.github/workflows/deploy.yml) builds the images and installs them on the AWS server. It's skipped until the AWS setup in [docs/deploy.md](docs/deploy.md) is done.
 
 ## Deploying
 
 The live server is one EC2 instance made by Terraform ([`infra/`](infra)). Every merge to `main` deploys to it through GitHub Actions, with no AWS keys stored in GitHub. Nightly backups go to S3. [docs/deploy.md](docs/deploy.md) has the one-time setup, costs, rollbacks, restores and how it's tested.
 
+### Why one server, not Kubernetes
+
+The app also runs on Kubernetes from a Helm chart (`scripts/kind-up.sh` starts it on a local kind cluster), but the live app stays on one server. One course doesn't need more. An EKS control plane alone would cost about $73 a month, against a $0 budget, and running Kubernetes on the same 2 GB server would take memory from the app. The risks one server has are covered by nightly backups, Terraform that rebuilds it, and an outside uptime check. With several courses, or a need for deploys with no break at all, the chart is the starting point: live updates already work with any number of API processes. [docs/kubernetes.md](docs/kubernetes.md) has the details.
+
 ## Docs
 
 - [Version 1 spec](docs/spec.md): roles, rules, screens, tables and API
 - [Deploying to AWS](docs/deploy.md): setup, costs, day-to-day operations, restores
 - [Monitoring](docs/monitoring.md): metrics, alerts, the Grafana Cloud setup
+- [Kubernetes](docs/kubernetes.md): the Helm chart, running it on kind, and why the live app doesn't use it

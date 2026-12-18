@@ -1,0 +1,68 @@
+# Settings for the chart. scripts/kind-up.sh installs it on a local kind cluster with
+# these defaults, plus Mailpit for sign-in emails.
+
+# Where people open the app. Sign-in links point here, and the API refuses changes sent
+# from any other origin, so it must match the address in the browser exactly.
+appUrl: http://localhost:8088
+# The instructor's stats page shows the busiest hours in this time zone.
+timezone: America/Chicago
+
+images:
+  # Built by `docker compose build` and loaded into kind with `kind load docker-image`.
+  api:
+    repository: office-hours-queue-api
+    tag: latest
+    pullPolicy: IfNotPresent
+  web:
+    repository: office-hours-queue-web
+    tag: latest
+    pullPolicy: IfNotPresent
+
+api:
+  # Each API process runs the migrations before it starts. One is enough for a course;
+  # live updates go through PostgreSQL, so more replicas would also work.
+  replicas: 1
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits: { cpu: 500m, memory: 384Mi }
+
+web:
+  replicas: 2
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { cpu: 200m, memory: 64Mi }
+
+postgres:
+  image: postgres:19-alpine
+  # Empty: a random password is made on the first install and kept on upgrades.
+  password: ""
+  storage: 1Gi
+  # Empty: the cluster's default storage class.
+  storageClass: ""
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: "1", memory: 512Mi }
+
+# Sign-in emails. With mailpit.enabled and no host, they go to Mailpit.
+mail:
+  host: ""
+  port: 587
+  starttls: true
+  username: ""
+  password: ""
+  from: Office Hours Queue <queue@localhost>
+
+# A local inbox for sign-in emails, for testing. Never turn it on where real people sign in.
+mailpit:
+  enabled: false
+  image: axllent/mailpit:v1.35.1
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { cpu: 100m, memory: 64Mi }
+
+ingress:
+  enabled: true
+  # Empty: the cluster's default IngressClass.
+  className: ""
+  # Empty: answer for any host name.
+  host: ""

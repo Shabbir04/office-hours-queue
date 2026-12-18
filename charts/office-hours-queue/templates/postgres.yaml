@@ -1,0 +1,93 @@
+# PostgreSQL with its data on a persistent volume, so it survives the pod being replaced.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ohq.fullname" . }}-postgres
+  labels:
+    {{- include "ohq.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "ohq.selector" (list $ "postgres") | nindent 4 }}
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "ohq.fullname" . }}-postgres
+  labels:
+    {{- include "ohq.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+spec:
+  serviceName: {{ include "ohq.fullname" . }}-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "ohq.selector" (list $ "postgres") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ohq.selector" (list $ "postgres") | nindent 8 }}
+    spec:
+      securityContext:
+        {{- include "ohq.podSecurity" . | nindent 8 }}
+        # The postgres user in the Alpine image. fsGroup lets it write to the volume.
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image }}
+          env:
+            - name: POSTGRES_DB
+              value: office_hours
+            - name: POSTGRES_USER
+              value: office_hours
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ohq.fullname" . }}-secrets
+                  key: POSTGRES_PASSWORD
+          ports:
+            - name: postgres
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.postgres.resources | nindent 12 }}
+          securityContext:
+            {{- include "ohq.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+            # PostgreSQL writes its socket and lock files here.
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.postgres.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.postgres.storage }}

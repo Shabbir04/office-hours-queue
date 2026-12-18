@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ohq.fullname" . }}-web
+  labels:
+    {{- include "ohq.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "ohq.selector" (list $ "web") | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ohq.fullname" . }}-web
+  labels:
+    {{- include "ohq.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  replicas: {{ .Values.web.replicas }}
+  selector:
+    matchLabels:
+      {{- include "ohq.selector" (list $ "web") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ohq.selector" (list $ "web") | nindent 8 }}
+    spec:
+      securityContext:
+        {{- include "ohq.podSecurity" . | nindent 8 }}
+      containers:
+        - name: web
+          image: "{{ .Values.images.web.repository }}:{{ .Values.images.web.tag }}"
+          imagePullPolicy: {{ .Values.images.web.pullPolicy }}
+          env:
+            # nginx's resolver doesn't use the search domains in /etc/resolv.conf,
+            # so the API's Service needs its full name.
+            - name: API_UPSTREAM
+              value: "{{ include "ohq.fullname" . }}-api.{{ .Release.Namespace }}.svc.cluster.local:8000"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.web.resources | nindent 12 }}
+          securityContext:
+            {{- include "ohq.containerSecurity" . | nindent 12 }}
+          # nginx writes its filled-in config and temporary files at start.
+          volumeMounts:
+            - name: conf
+              mountPath: /etc/nginx/conf.d
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: conf
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

@@ -1,0 +1,14 @@
+# Traefik as the cluster's ingress controller, on node port 30080 (see kind.yaml).
+# Plain HTTP only: this cluster is for practice on a laptop and in CI.
+service:
+  spec:
+    type: NodePort
+ports:
+  web:
+    nodePort: 30080
+  websecure:
+    expose:
+      default: false
+ingressClass:
+  enabled: true
+  isDefaultClass: true

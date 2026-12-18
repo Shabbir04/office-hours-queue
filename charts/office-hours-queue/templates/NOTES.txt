@@ -1,0 +1,13 @@
+Office Hours Queue is starting. Watch it with:
+
+  kubectl get pods --namespace {{ .Release.Namespace }} --watch
+
+Then open {{ .Values.appUrl }}
+{{- if .Values.mailpit.enabled }}
+
+Sign-in emails go to Mailpit:
+
+  kubectl port-forward --namespace {{ .Release.Namespace }} service/{{ include "ohq.fullname" . }}-mailpit 8025:8025
+
+and open http://localhost:8025
+{{- end }}

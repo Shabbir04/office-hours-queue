@@ -1,0 +1,26 @@
+{{- if .Values.ingress.enabled }}
+# Everything goes to the web page's nginx, which passes /api to the API, as on the server.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "ohq.fullname" . }}
+  labels:
+    {{- include "ohq.labels" . | nindent 4 }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  rules:
+    - {{- with .Values.ingress.host }}
+      host: {{ . | quote }}
+      {{- end }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "ohq.fullname" . }}-web
+                port:
+                  name: http
+{{- end }}
