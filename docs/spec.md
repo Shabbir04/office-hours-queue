@@ -25,12 +25,13 @@ Roles belong to a course, so one person can be a TA in one course and a student 
 
 ## Screens
 
+0. **Sign in:** type a luc.edu email, get a link, press Sign in on the page it opens.
 1. **Join:** pick a place, type a topic, press Join.
 2. **My spot:** "You're number 3 in line", with a Leave button. Updates live.
 3. **TA queue:** the waiting list in order, with Call next, Helped and No-show buttons, and Open or Close session.
 4. **Course setup:** course name and term, the join link and QR code, the TA list.
 
-All four screens work on a phone and with a keyboard and screen reader.
+All the screens work on a phone and with a keyboard and screen reader: each new page or screen moves focus to its heading, changes in the queue are announced (being called is announced at once), and the browser tab's title shows your place in line or how many are waiting. The Playwright tests check every screen with axe for WCAG 2.1 AA problems and join the queue with the keyboard only.
 
 ## Tables (PostgreSQL)
 
@@ -60,6 +61,7 @@ The resume numbers come straight from these tables: wait time is `called_at - jo
 | `PATCH /me` | signed in | Sets the name TAs see |
 | `POST /courses` | signed in | Creates a course; the creator becomes instructor |
 | `GET /courses` | signed in | Courses the user belongs to |
+| `GET /courses/{course_id}` | member | One course, with the user's role in it |
 | `POST /courses/join/{join_code}` | signed in | Adds the user to the course as a student |
 | `GET /courses/{course_id}/tas` | instructor | The TA list, for the course setup screen |
 | `POST /courses/{course_id}/tas` | instructor | Adds a TA by email |
@@ -73,13 +75,16 @@ The resume numbers come straight from these tables: wait time is `called_at - jo
 | `DELETE /sessions/{session_id}/entries/me` | student | Leaves the queue |
 | `POST /sessions/{session_id}/call-next` | TA | Calls the student who has waited longest |
 | `PATCH /entries/{entry_id}` | TA | Marks a called student `helped` or `no_show` |
-| `WS /ws/sessions/{session_id}` | member | Pushes live changes: TAs get the full queue, students get only their own spot |
+| `GET /courses/{course_id}/state` | member | Everything the course page shows: the course, the open (or last) session, how many are waiting, and the full queue for TAs or the student's own spot |
+| `WS /courses/{course_id}/live` | member | The same state, sent when the page connects and again after every change |
 
 Every endpoint checks the role, and tests prove a student can't call TA endpoints.
 
 **Sign-in link.** The email links to the web app at `/signin#token=…`. The page shows a Sign in button that sends the token to `POST /auth/verify`. Two reasons: mail scanners such as Microsoft Safe Links open every link in an email, and a plain GET link would be used up before the student clicked it; and a token after `#` never reaches server logs or Referer headers.
 
-**Cross-site requests.** Browsers send an `Origin` header with every POST, PATCH and DELETE. The API refuses those from any origin other than `APP_URL`, on top of the SameSite=Lax cookie.
+**Cross-site requests.** Browsers send an `Origin` header with every POST, PATCH and DELETE. The API refuses those from any origin other than `APP_URL`, on top of the SameSite=Lax cookie. The live WebSocket checks `Origin` too, since SameSite cookies don't protect WebSockets.
+
+**Live updates.** Every endpoint that changes a queue sends a PostgreSQL `NOTIFY` with the course id inside its transaction, so it goes out only if the change commits. Each API process keeps one connection that `LISTEN`s and wakes the WebSockets watching that course. Each one reads the course again as that person may see it and sends the whole state, never a diff, so a page that reconnects is up to date with its first message. With nothing changing, the server sends `{"type": "ping"}` every 25 seconds; the page treats 60 seconds of silence as a dead connection. It reconnects after 1, 2, 5, 10, then every 15 seconds (plus up to 30% at random, so a whole class doesn't reconnect at once), and at once when the device comes back online. Close code 4401 means signed out (the page goes to sign-in) and 4404 means not in the course; the page stops reconnecting for both. Because the signal goes through PostgreSQL, live updates work with any number of API processes.
 
 ## Not in version 1
 

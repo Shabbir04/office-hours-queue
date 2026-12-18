@@ -1,10 +1,13 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { leaveQueue, PLACE_LABELS, type QueueSpot } from '../api/queue'
-import { ClockIcon } from './Icons'
+import { useId, useState } from 'react'
+import { leaveQueue, PLACE_LABELS } from '../api/queue'
+import type { Spot } from '../api/types'
+import { ago, useNow } from '../time'
+import { BellIcon, ClockIcon } from './Icons'
 
 interface MySpotProps {
-  spot: QueueSpot
-  onLeft: () => void
+  spot: Spot
+  /** Called after leaving; the screen stays until it finishes. */
+  onLeft: () => Promise<void>
 }
 
 // The strip shows at most this many people ahead; the rest become "+N".
@@ -38,27 +41,38 @@ function QueueStrip({ position }: { position: number }) {
   )
 }
 
+function SpotDetails({ spot }: { spot: Spot }) {
+  return (
+    <dl className="details">
+      <div className="detail-row">
+        <dt>Your topic</dt>
+        <dd>{spot.topic}</dd>
+      </div>
+      <div className="detail-row">
+        <dt>Where you are</dt>
+        <dd>{PLACE_LABELS[spot.place]}</dd>
+      </div>
+    </dl>
+  )
+}
+
+/** Waiting in line: your number, how many are ahead, and a way out. */
 export function MySpot({ spot, onLeft }: MySpotProps) {
   const [leaving, setLeaving] = useState(false)
   const [leaveError, setLeaveError] = useState<string | null>(null)
-  const headingRef = useRef<HTMLHeadingElement>(null)
+  const now = useNow()
   const ids = useId()
   const headingId = `${ids}-heading`
-
-  // Screen reader and keyboard users land on this screen's heading
-  // instead of staying on a button that no longer exists.
-  useEffect(() => {
-    headingRef.current?.focus()
-  }, [])
+  const position = spot.position ?? spot.ahead + 1
 
   async function handleLeave() {
     setLeaving(true)
     setLeaveError(null)
     try {
-      await leaveQueue(spot.entryId)
-      onLeft()
-    } catch {
-      setLeaveError("Couldn't leave the queue. Try again.")
+      await leaveQueue(spot.session_id)
+      await onLeft()
+    } catch (error) {
+      setLeaveError(error instanceof Error ? error.message : "Couldn't leave the queue.")
       setLeaving(false)
     }
   }
@@ -70,34 +84,26 @@ export function MySpot({ spot, onLeft }: MySpotProps) {
           <ClockIcon />
         </span>
         <div>
-          <h2 id={headingId} ref={headingRef} tabIndex={-1}>
+          <h2 id={headingId} tabIndex={-1}>
             You're in line
           </h2>
-          <p className="card-desc">The TA calls students in the order they joined.</p>
+          <p className="card-desc">
+            The TA calls students in the order they joined. You joined {ago(spot.joined_at, now)}.
+          </p>
         </div>
       </div>
 
       <div className="card-body">
-        {/* aria-live announces changes when the queue moves. */}
+        {/* aria-live announces each move up the line. */}
         <div aria-live="polite">
           <p className="position">
-            You're number <strong>{spot.position}</strong> in line
+            You're number <strong>{position}</strong> in line
           </p>
           <p className="ahead">{aheadText(spot.ahead)}</p>
         </div>
 
-        <QueueStrip position={spot.position} />
-
-        <dl className="details">
-          <div className="detail-row">
-            <dt>Your topic</dt>
-            <dd>{spot.topic}</dd>
-          </div>
-          <div className="detail-row">
-            <dt>Where you are</dt>
-            <dd>{PLACE_LABELS[spot.place]}</dd>
-          </div>
-        </dl>
+        <QueueStrip position={position} />
+        <SpotDetails spot={spot} />
 
         {leaveError && (
           <p role="alert" className="field-error">
@@ -110,6 +116,34 @@ export function MySpot({ spot, onLeft }: MySpotProps) {
         <button type="button" className="btn btn-outline" onClick={handleLeave} disabled={leaving}>
           {leaving ? 'Leaving…' : 'Leave the queue'}
         </button>
+      </div>
+    </section>
+  )
+}
+
+/** Called: the TA is ready. role="alert" makes screen readers say it at once. */
+export function CalledCard({ spot }: { spot: Spot }) {
+  const ids = useId()
+  const headingId = `${ids}-heading`
+  return (
+    <section className="card card-called" aria-labelledby={headingId}>
+      <div className="card-header">
+        <span className="card-icon card-icon-called">
+          <BellIcon />
+        </span>
+        <div>
+          <h2 id={headingId} tabIndex={-1}>
+            It's your turn
+          </h2>
+          <p role="alert" className="called-text">
+            {spot.place === 'zoom'
+              ? 'A TA has called you. Watch for them on Zoom.'
+              : 'A TA has called you. Head to the TA now.'}
+          </p>
+        </div>
+      </div>
+      <div className="card-body">
+        <SpotDetails spot={spot} />
       </div>
     </section>
   )

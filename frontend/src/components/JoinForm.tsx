@@ -1,11 +1,13 @@
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
-import { joinQueue, type Place, PLACE_LABELS, type QueueSpot, TOPIC_MAX_LENGTH } from '../api/queue'
+import { type FormEvent, useId, useRef, useState } from 'react'
+import { joinQueue, type Place, PLACE_LABELS, TOPIC_MAX_LENGTH } from '../api/queue'
 import { JoinIcon, RoomIcon, VideoIcon } from './Icons'
 
 interface JoinFormProps {
-  onJoined: (spot: QueueSpot) => void
-  /** Move focus to the heading when this screen appears after leaving the queue. */
-  focusHeading?: boolean
+  sessionId: number
+  /** How many students are waiting now. */
+  waitingCount: number
+  /** Called after joining; the form stays until it finishes, so the screen doesn't flash. */
+  onJoined: () => Promise<void>
 }
 
 interface FieldErrors {
@@ -15,21 +17,22 @@ interface FieldErrors {
 
 const PLACES = Object.keys(PLACE_LABELS) as Place[]
 
-export function JoinForm({ onJoined, focusHeading = false }: JoinFormProps) {
+function waitingText(count: number): string {
+  if (count === 0) return 'No one is waiting. Join now and you’re next.'
+  if (count === 1) return '1 student is waiting.'
+  return `${count} students are waiting.`
+}
+
+export function JoinForm({ sessionId, waitingCount, onJoined }: JoinFormProps) {
   const [place, setPlace] = useState<Place | null>(null)
   const [topic, setTopic] = useState('')
   const [errors, setErrors] = useState<FieldErrors>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  const headingRef = useRef<HTMLHeadingElement>(null)
   const firstPlaceRef = useRef<HTMLInputElement>(null)
   const topicRef = useRef<HTMLTextAreaElement>(null)
   const ids = useId()
-
-  useEffect(() => {
-    if (focusHeading) headingRef.current?.focus()
-  }, [focusHeading])
 
   function validate(): FieldErrors {
     const found: FieldErrors = {}
@@ -55,9 +58,10 @@ export function JoinForm({ onJoined, focusHeading = false }: JoinFormProps) {
 
     setSubmitting(true)
     try {
-      onJoined(await joinQueue({ topic: topic.trim(), place }))
-    } catch {
-      setSubmitError("Couldn't join the queue. Check your connection and try again.")
+      await joinQueue(sessionId, { topic: topic.trim(), place })
+      await onJoined()
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : "Couldn't join the queue.")
       setSubmitting(false)
     }
   }
@@ -74,10 +78,10 @@ export function JoinForm({ onJoined, focusHeading = false }: JoinFormProps) {
           <JoinIcon />
         </span>
         <div>
-          <h2 id={headingId} ref={headingRef} tabIndex={-1}>
+          <h2 id={headingId} tabIndex={-1}>
             Join the queue
           </h2>
-          <p className="card-desc">Choose where you are and tell the TA what you need help with.</p>
+          <p className="card-desc">{waitingText(waitingCount)}</p>
         </div>
       </div>
 

@@ -1,8 +1,10 @@
-// Talks to the queue. For now it returns fake data, so the screens can be
-// built before the real API exists. Later steps swap these two functions for
-// calls to the FastAPI back end, and the screens don't need to change.
+// What students and TAs can do to a queue. Each call changes the queue on the server;
+// every open page then gets the new state over its live connection.
 
-export type Place = 'in_person' | 'zoom'
+import { api } from './client'
+import type { Entry, OfficeHoursSession, Place, Spot } from './types'
+
+export type { Place } from './types'
 
 export const PLACE_LABELS: Record<Place, string> = {
   in_person: 'In the room',
@@ -16,35 +18,26 @@ export interface JoinRequest {
   place: Place
 }
 
-export interface QueueSpot {
-  entryId: string
-  topic: string
-  place: Place
-  /** 1 means this student is called next. */
-  position: number
-  /** How many students are ahead of this one. */
-  ahead: number
+export function joinQueue(sessionId: number, request: JoinRequest): Promise<Spot> {
+  return api('POST', `/sessions/${sessionId}/entries`, request)
 }
 
-const FAKE_PEOPLE_AHEAD = 2
-// Pretend the network takes a moment, except in tests.
-const FAKE_DELAY_MS = import.meta.env.MODE === 'test' ? 0 : 400
-
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+export function leaveQueue(sessionId: number): Promise<void> {
+  return api('DELETE', `/sessions/${sessionId}/entries/me`)
 }
 
-export async function joinQueue(request: JoinRequest): Promise<QueueSpot> {
-  await wait(FAKE_DELAY_MS)
-  return {
-    entryId: crypto.randomUUID(),
-    topic: request.topic,
-    place: request.place,
-    position: FAKE_PEOPLE_AHEAD + 1,
-    ahead: FAKE_PEOPLE_AHEAD,
-  }
+export function openSession(courseId: number): Promise<OfficeHoursSession> {
+  return api('POST', `/courses/${courseId}/sessions`)
 }
 
-export async function leaveQueue(_entryId: string): Promise<void> {
-  await wait(FAKE_DELAY_MS)
+export function closeSession(sessionId: number): Promise<OfficeHoursSession> {
+  return api('POST', `/sessions/${sessionId}/close`)
+}
+
+export function callNext(sessionId: number): Promise<Entry> {
+  return api('POST', `/sessions/${sessionId}/call-next`)
+}
+
+export function finishEntry(entryId: number, status: 'helped' | 'no_show'): Promise<Entry> {
+  return api('PATCH', `/entries/${entryId}`, { status })
 }

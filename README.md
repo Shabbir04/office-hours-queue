@@ -84,7 +84,7 @@ Read every generated migration before committing it. A test fails if `models.py`
 
 ## Run the front end locally
 
-Needs Node.js 22.22+, 24.15+ or 26+ (tested on 26). The screens use fake data until they are connected to the API.
+Needs Node.js 22.22+, 24.15+ or 26+ (tested on 26).
 
 ```bash
 cd frontend
@@ -95,13 +95,26 @@ npm run build      # type check and production build
 npm run dev        # start the app on http://localhost:5173
 ```
 
+`npm run dev` sends `/api` requests and the live queue to uvicorn on port 8000. Start uvicorn with `APP_URL=http://localhost:5173`, so it accepts changes sent from that page, and sign-in links point there.
+
+### End-to-end tests
+
+Playwright drives two real browser windows, a TA and a student, against the whole app in Docker: sign in with links read from Mailpit, create a course, open office hours, join with the keyboard only, call, mark helped. Both windows must update without reloading, and axe must find no WCAG 2.1 AA problems. A second test cuts the student's live connection, calls them meanwhile, and checks the page reconnects and catches up.
+
+```bash
+docker compose up --build --detach --wait
+cd frontend
+npx playwright install chromium   # once
+npm run e2e
+```
+
 ## Continuous integration
 
 GitHub Actions runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on every pull request and every push to `main`:
 
 - **Back end:** ruff lint and formatting, then pytest against a PostgreSQL 19 container, then the migrations down and up again, on Python 3.13 and 3.15.
 - **Front end:** oxlint, Vitest, then the type check and production build.
-- **Docker Compose:** builds and starts the containers, then runs `scripts/smoke-test.sh`: the web page, the API through nginx, the migrations, and a real magic-link sign-in read from Mailpit. Then it recreates only the API and checks nginx still reaches it.
+- **Docker Compose:** builds and starts the containers, then runs `scripts/smoke-test.sh`: the web page, the API through nginx, the migrations, and a real magic-link sign-in read from Mailpit. Then it recreates only the API and checks nginx still reaches it, and runs the Playwright tests in Chromium. A failed run keeps the Playwright report and traces as an artifact for 7 days.
 
 ## Docs
 
