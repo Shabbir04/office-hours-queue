@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from app.api.deps import STAFF, CurrentUser, Db, require_role, require_session_role
 from app.api.fields import required_text
 from app.db import broken_rule
+from app.live import queue_changed
 from app.models import (
     TOPIC_MAX_LENGTH,
     EntryStatus,
@@ -60,6 +61,10 @@ def lock_session(db: Db, session_id: int) -> OfficeHoursSession:
     ).one()
 
 
+def course_id_of(db: Db, session_id: int) -> int:
+    return db.get_one(OfficeHoursSession, session_id).course_id
+
+
 def finished_entry_out(db: Db, entry_id: int) -> EntryOut:
     entry = db.get_one(QueueEntry, entry_id)
     return entry_out(entry, db.get_one(User, entry.student_id), None)
@@ -88,6 +93,7 @@ def join_queue(session_id: int, body: EntryCreate, user: CurrentUser, db: Db) ->
         if broken_rule(error) != "uq_queue_entries_one_active_spot":
             raise
         raise HTTPException(status.HTTP_409_CONFLICT, "You're already in this queue.") from None
+    queue_changed(db, course_id_of(db, session_id))
     db.commit()
     return student_view(db, session_id, user.id)
 
@@ -113,12 +119,13 @@ def my_spot(session_id: int, user: CurrentUser, db: Db) -> SpotOut | None:
 )
 def leave_queue(session_id: int, user: CurrentUser, db: Db) -> None:
     """Leave the queue. Students only."""
-    require_session_role(db, session_id, user, Role.STUDENT)
+    session = require_session_role(db, session_id, user, Role.STUDENT)
     entry = active_entry(db, session_id, user.id)
     if entry is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "You're not in this queue.")
     entry.status = EntryStatus.LEFT
     entry.finished_at = func.now()
+    queue_changed(db, session.course_id)
     db.commit()
 
 
@@ -128,7 +135,7 @@ def leave_queue(session_id: int, user: CurrentUser, db: Db) -> None:
 )
 def call_next(session_id: int, user: CurrentUser, db: Db) -> EntryOut:
     """Call the student who has waited longest. TAs and the instructor."""
-    require_session_role(db, session_id, user, *STAFF)
+    session = require_session_role(db, session_id, user, *STAFF)
 
     # SKIP LOCKED: if two TAs press Call next at once, they get two different students.
     entry = db.scalar(
@@ -143,6 +150,7 @@ def call_next(session_id: int, user: CurrentUser, db: Db) -> EntryOut:
     entry.status = EntryStatus.CALLED
     entry.called_at = func.now()
     entry.called_by = user.id
+    queue_changed(db, session.course_id)
     db.commit()
     return finished_entry_out(db, entry.id)
 
@@ -170,5 +178,6 @@ def finish_entry(entry_id: int, body: EntryFinish, user: CurrentUser, db: Db) ->
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Only a student who has been called can be marked."
         )
+    queue_changed(db, session.course_id)
     db.commit()
     return finished_entry_out(db, entry_id)

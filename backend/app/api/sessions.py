@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import MEMBERS, STAFF, CurrentUser, Db, require_role, require_session_role
 from app.db import broken_rule
+from app.live import queue_changed
 from app.models import EntryStatus, OfficeHoursSession, QueueEntry
 
 router = APIRouter(tags=["sessions"])
@@ -44,6 +45,7 @@ def open_session(course_id: int, user: CurrentUser, db: Db) -> SessionOut:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "This course already has an open session."
         ) from None
+    queue_changed(db, course_id)
     db.commit()
     return SessionOut.model_validate(session)
 
@@ -88,5 +90,6 @@ def close_session(session_id: int, user: CurrentUser, db: Db) -> SessionOut:
         .where(QueueEntry.session_id == session_id, QueueEntry.status == EntryStatus.WAITING)
         .values(status=EntryStatus.LEFT, finished_at=func.now())
     )
+    queue_changed(db, session.course_id)
     db.commit()
     return SessionOut.model_validate(session)

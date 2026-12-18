@@ -11,14 +11,14 @@ from alembic.config import Config
 from fastapi import FastAPI, Header
 from fastapi.testclient import TestClient
 from sqlalchemy import URL, Engine, create_engine, make_url, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.auth import get_current_user
 from app.config import Settings
 from app.db import get_db
 from app.mail import Mailer
 from app.main import API_PREFIX, create_app
-from app.models import User
+from app.models import Base, User
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -244,3 +244,46 @@ def browser(
         return client
 
     return make
+
+
+# ---------- Real commits, for live updates ----------
+
+
+@pytest.fixture
+def committed(engine: Engine) -> Iterator[sessionmaker[Session]]:
+    """Database sessions that really commit.
+
+    Live updates need this: PostgreSQL sends a NOTIFY only when a transaction commits,
+    and the `db` fixture never commits. Every table is emptied when the test ends.
+    """
+    yield sessionmaker(engine)
+    tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
+    with engine.begin() as connection:
+        connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+
+
+@pytest.fixture
+def live_app(
+    engine: Engine, committed: sessionmaker[Session], mailbox: FakeMailer
+) -> Iterator[TestClient]:
+    """The whole app, listening for queue changes on the test database, as it runs live.
+
+    Pings come every 0.2 seconds, so a test that waits for an update that never
+    comes fails quickly instead of hanging.
+    """
+    settings = Settings(
+        app_url="http://testserver",
+        database_url=engine.url.render_as_string(hide_password=False),
+        live_ping_seconds=0.2,
+    )
+    app = create_app(settings, mailbox)
+
+    def real_db() -> Iterator[Session]:
+        with committed() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = real_db
+    app.state.open_db = committed
+    # Entering the client runs the app's startup, which starts the listener.
+    with TestClient(app, base_url=BASE_URL) as client:
+        yield client

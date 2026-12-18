@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     login_links_per_15_minutes: int = Field(5, gt=0)
     session_days: int = Field(14, gt=0)
 
+    # A live queue connection with no changes gets a ping this often, so the page can tell
+    # a quiet queue from a dead connection.
+    live_ping_seconds: float = Field(25, gt=0)
+
     @property
     def secure_cookies(self) -> bool:
         return self.app_url.startswith("https://")

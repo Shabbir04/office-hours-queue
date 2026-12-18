@@ -9,9 +9,10 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import STAFF, CurrentUser, Db, require_role
+from app.api.deps import MEMBERS, STAFF, CurrentUser, Db, require_role
 from app.api.fields import LucEmail, required_text
 from app.db import broken_rule
+from app.live import queue_changed
 from app.models import (
     Course,
     CourseMember,
@@ -108,6 +109,13 @@ def list_my_courses(user: CurrentUser, db: Db) -> list[CourseOut]:
     return [course_out(course, role) for course, role in rows]
 
 
+@router.get("/{course_id}")
+def read_course(course_id: int, user: CurrentUser, db: Db) -> CourseOut:
+    """One of your courses, with your role in it."""
+    member = require_role(db, course_id, user, *MEMBERS)
+    return course_out(db.get_one(Course, course_id), member.role)
+
+
 @router.post(
     "/join/{join_code}",
     responses={
@@ -188,6 +196,8 @@ def add_ta(
         )
     else:
         member.role = Role.TA
+    # A student who becomes a TA sees the TA screen on their open page.
+    queue_changed(db, course_id)
     db.commit()
     return MemberOut(user_id=ta.id, email=ta.email, name=ta.name, role=Role.TA)
 
@@ -227,4 +237,6 @@ def remove_member(course_id: int, user_id: int, user: CurrentUser, db: Db) -> No
         .values(status=EntryStatus.LEFT, finished_at=func.now())
     )
     db.delete(member)
+    # Their live page closes, and TAs see them leave the queue.
+    queue_changed(db, course_id)
     db.commit()
