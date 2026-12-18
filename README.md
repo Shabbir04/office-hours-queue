@@ -76,7 +76,7 @@ MAIL_FROM=Office Hours Queue <your-project-address@gmail.com>
 
 Leave `COMPOSE_PROFILES` out on the server, so Mailpit doesn't run there. Send a test link to your own luc.edu inbox and check it doesn't land in spam.
 
-The database takes its password from `.env` the first time it starts. Changing `.env` later doesn't change the database's password unless you also delete the data with `docker compose down --volumes`.
+The database takes its password from `.env` the first time it starts. Changing `.env` later doesn't change the database's password unless you also delete the data with `docker compose down --volumes`. So if the API stops at startup and `docker compose logs api` says `password authentication failed`, the database was made with an older password: put that one back in `.env`, or delete the data.
 
 ## Run the back end locally
 
