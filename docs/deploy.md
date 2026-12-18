@@ -151,6 +151,7 @@ The real `apply` needs your AWS account, so CI checks everything short of it on 
 - The Docker job:
   - backs up the database, restores the backup into a scratch database, then restores it over the live one, and runs the smoke test
   - runs the Playwright tests again through `deploy/nginx-https.conf` on nginx 1.24, with HTTPS, Secure cookies and WebSockets
+  - checks that config's limit on sign-in links per client: 30 at once get through, then 429 with the JSON message the page shows, and other requests aren't limited (`deploy/test-sign-in-limit.sh`)
 - The production Compose file loads.
 
 ## Restore drills

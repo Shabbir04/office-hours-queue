@@ -60,6 +60,10 @@ jobs:
           cache-dependency-path: backend/pyproject.toml
       - name: Install
         run: pip install -e ".[dev]"
+      - name: Check the packages for known vulnerabilities (pip-audit)
+        run: |
+          pip install pip-audit==2.10.1
+          pip-audit --skip-editable --progress-spinner off
       - name: Lint
         run: ruff check .
       - name: Check formatting
@@ -93,6 +97,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install
         run: npm ci
+      - name: Check the packages for known vulnerabilities (npm audit)
+        run: npm audit --audit-level=high
       - name: Lint
         run: npm run lint -- --deny-warnings
       - name: Test
@@ -115,7 +121,12 @@ jobs:
           echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
           echo "COMPOSE_PROFILES=dev" >> .env
       - name: Build and start the database, API and web page
-        run: docker compose up --build --detach --wait --wait-timeout 180
+        # --pull: build on the newest base images, with their security fixes.
+        run: |
+          docker compose build --pull
+          docker compose up --detach --wait --wait-timeout 180
+      - name: Scan the images for known vulnerabilities (Trivy)
+        run: scripts/scan-images.sh
       - name: Smoke test, including a real magic-link sign-in through Mailpit
         run: scripts/smoke-test.sh
       - name: Replace the API with one at a new address, and check nginx reaches it at once
@@ -161,6 +172,8 @@ jobs:
           APP_URL=https://localhost:8443 docker compose up --detach --wait api
           cd frontend
           E2E_BASE_URL=https://localhost:8443 E2E_IGNORE_HTTPS_ERRORS=1 npx playwright test
+      - name: The server's limit on sign-in links per client
+        run: deploy/test-sign-in-limit.sh
       - name: Monitoring, with a local Prometheus in place of Grafana Cloud
         run: monitoring/test.sh
       - name: Show container logs

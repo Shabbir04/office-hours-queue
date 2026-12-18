@@ -57,7 +57,7 @@ The resume numbers come straight from these tables: wait time is `called_at - jo
 | Method and path | Who | What it does |
 |---|---|---|
 | `GET /health` | anyone | Returns `{"status": "ok", "version": "<git commit>"}`; the deploy checks the version |
-| `POST /auth/magic-link` | anyone | Emails a sign-in link to a luc.edu address (other addresses get 422); every luc.edu address gets the same 202, so it doesn't reveal who has an account; at most 5 links per address per 15 minutes (429) |
+| `POST /auth/magic-link` | anyone | Emails a sign-in link to a luc.edu address (other addresses get 422); every luc.edu address gets the same 202, so it doesn't reveal who has an account; at most 5 links per address per 15 minutes (429). The server's nginx also allows each client address 30 at once, then one every 6 seconds (429) |
 | `POST /auth/verify` | anyone | Trades the link's token for an HttpOnly, SameSite=Lax session cookie |
 | `POST /auth/logout` | anyone | Ends this browser's session |
 | `GET /me` | signed in | The user and their role in each course |

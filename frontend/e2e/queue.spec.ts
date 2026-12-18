@@ -44,10 +44,14 @@ async function signInLink(request: APIRequestContext, email: string): Promise<st
 
 /** Sign in from the sign-in page the app is showing, the way a person does. */
 async function signIn(page: Page, request: APIRequestContext, email: string): Promise<void> {
+  await expectNoAccessibilityProblems(page)
   await page.getByLabel('Your luc.edu email').fill(email)
   await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
   await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible()
+  await expectNoAccessibilityProblems(page)
   await page.goto(await signInLink(request, email))
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+  await expectNoAccessibilityProblems(page)
   await page.getByRole('button', { name: 'Sign in' }).click()
 }
 
@@ -74,6 +78,7 @@ async function openOfficeHours(browser: Browser, request: APIRequestContext) {
   await ta.goto('/')
   await signIn(ta, request, newAddress('prof'))
   await expect(ta.getByRole('heading', { name: 'Your courses', level: 1 })).toBeVisible()
+  await expectNoAccessibilityProblems(ta)
   await ta.getByLabel('Your name').fill('Professor Ada')
   await ta.getByRole('button', { name: 'Save name' }).click()
 
@@ -188,6 +193,7 @@ test('a page that loses its connection reconnects and catches up', async ({
   }
   await expect(me.getByText(/Reconnecting/)).toBeVisible()
   await expect(me.getByText("You're number 1 in line")).toBeVisible()
+  await expectNoAccessibilityProblems(me)
 
   // Meanwhile the TA calls them.
   await ta.getByRole('button', { name: 'Call next' }).click()
@@ -198,4 +204,24 @@ test('a page that loses its connection reconnects and catches up', async ({
   await me.evaluate(() => window.dispatchEvent(new Event('online')))
   await expect(me.getByRole('heading', { name: "It's your turn" })).toBeVisible()
   await expect(me.getByText('Live: updates by itself')).toBeVisible()
+})
+
+test('the error screens say what happened', async ({ page, request }) => {
+  await page.goto('/no-such-page')
+  await signIn(page, request, newAddress('lost'))
+  await expect(page.getByRole('heading', { name: 'Page not found', level: 1 })).toBeVisible()
+  await expectNoAccessibilityProblems(page)
+
+  // A join link with no course behind it. 2-9 and A-Z without I or O is the code's alphabet.
+  await page.goto('/join/ZZZZ2222')
+  await expect(page.getByRole('alert')).toHaveText(
+    'No course has that join code. Check the link with your instructor.',
+  )
+  await expectNoAccessibilityProblems(page)
+
+  // The API can't be reached at all.
+  await page.route('**/api/v1/me', (route) => route.abort('connectionrefused'))
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Can’t reach the queue', level: 1 })).toBeVisible()
+  await expectNoAccessibilityProblems(page)
 })

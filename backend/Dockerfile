@@ -9,12 +9,18 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Take the security fixes Debian has released since the base image was built.
+RUN apt-get update && apt-get upgrade --yes && rm -rf /var/lib/apt/lists/*
+
 # Install the packages listed in pyproject.toml before copying the code.
 # Docker caches this step, so a code change doesn't reinstall every package.
 COPY pyproject.toml ./
 RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']))" > requirements.txt \
     && pip install -r requirements.txt \
-    && rm requirements.txt
+    && rm requirements.txt \
+    && python -m pip uninstall --yes pip
+# pip isn't needed to run the app, and it carries its own old copies of packages
+# (setuptools 70, with a known vulnerability) that image scanners rightly report.
 
 COPY alembic.ini ./
 COPY migrations ./migrations

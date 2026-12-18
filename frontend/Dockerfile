@@ -9,8 +9,19 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-# This nginx image runs as a normal user instead of root.
-FROM nginxinc/nginx-unprivileged:1.30-alpine
+# nginx's official image, which gets nginx's security releases first. (The
+# nginxinc/nginx-unprivileged image stopped at 1.30.6, with four critical CVEs.)
+# It runs as its own user, 101 (nginx), not root, the way the unprivileged image does:
+# no "user" line, the pid file in /tmp (temporary files too, in nginx.conf.template),
+# and conf.d writable for the startup script that fills in the template.
+FROM nginx:1.30-alpine
+# apk upgrade: the security fixes Alpine has released since the image was built.
+RUN apk upgrade --no-cache \
+    && sed -i -e '/^user /d' -e 's,^pid .*,pid /tmp/nginx.pid;,' /etc/nginx/nginx.conf \
+    && rm /etc/nginx/conf.d/default.conf \
+    && chown 101:0 /etc/nginx/conf.d
+# By number, so Kubernetes can check it isn't root (runAsNonRoot).
+USER 101
 # The image fills in the template at startup. Only these two variables are filled in,
 # so nginx's own $variables are left alone.
 ENV API_UPSTREAM=api:8000 \

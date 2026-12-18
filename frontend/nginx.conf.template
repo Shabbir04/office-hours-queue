@@ -2,6 +2,14 @@
 # This is a template: when the container starts, ${API_UPSTREAM} and
 # ${NGINX_LOCAL_RESOLVERS} are filled in from environment variables (see the Dockerfile).
 
+# Temporary files go in /tmp, so nginx runs as a normal user, and in Kubernetes with a
+# read-only root filesystem and an empty /tmp.
+client_body_temp_path /tmp/client_temp;
+proxy_temp_path /tmp/proxy_temp;
+fastcgi_temp_path /tmp/fastcgi_temp;
+uwsgi_temp_path /tmp/uwsgi_temp;
+scgi_temp_path /tmp/scgi_temp;
+
 # Look the API's address up again after a second, so nginx follows the API container
 # when it's recreated with a new address, for example on a deploy. With 10 seconds,
 # requests right after a deploy got 502 until the old address expired
