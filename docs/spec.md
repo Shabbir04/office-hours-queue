@@ -41,10 +41,10 @@ All four screens work on a phone and with a keyboard and screen reader.
 | `course_members` | course_id, user_id, role (`student`, `ta`, `instructor`); one row per person per course |
 | `office_hours_sessions` | id, course_id, opened_by, opened_at, closed_at (empty while open) |
 | `queue_entries` | id, session_id, student_id, topic (up to 200 characters), place (`in_person`, `zoom`), status (`waiting`, `called`, `helped`, `no_show`, `left`), joined_at, called_at, called_by, finished_at |
-| `login_tokens` | id, email, token_hash, expires_at (15 minutes), used_at |
-| `auth_sessions` | id, user_id, created_at, expires_at, revoked_at |
+| `login_tokens` | id, email, token_hash, created_at, expires_at (15 minutes), used_at |
+| `auth_sessions` | id, user_id, token_hash, created_at, expires_at (14 days), revoked_at |
 
-A partial unique index on `queue_entries (session_id, student_id)`, limited to `waiting` and `called` rows, enforces one active spot per student. Magic-link tokens are stored only as hashes and work once.
+A partial unique index on `queue_entries (session_id, student_id)`, limited to `waiting` and `called` rows, enforces one active spot per student. Magic-link tokens and session cookies are stored only as SHA-256 hashes, and a magic link works once.
 
 The resume numbers come straight from these tables: wait time is `called_at - joined_at`, students served counts distinct students with a `helped` entry, and sessions run counts `office_hours_sessions`.
 
@@ -53,10 +53,11 @@ The resume numbers come straight from these tables: wait time is `called_at - jo
 | Method and path | Who | What it does |
 |---|---|---|
 | `GET /health` | anyone | Returns `{"status": "ok"}` |
-| `POST /auth/magic-link` | anyone | Emails a sign-in link to a luc.edu address; always answers 202, so it doesn't reveal who has an account |
-| `GET /auth/verify?token=` | anyone | Checks the token, sets an HttpOnly session cookie, redirects to the app |
-| `POST /auth/logout` | signed in | Ends the session |
+| `POST /auth/magic-link` | anyone | Emails a sign-in link to a luc.edu address (other addresses get 422); every luc.edu address gets the same 202, so it doesn't reveal who has an account; at most 5 links per address per 15 minutes (429) |
+| `POST /auth/verify` | anyone | Trades the link's token for an HttpOnly, SameSite=Lax session cookie |
+| `POST /auth/logout` | anyone | Ends this browser's session |
 | `GET /me` | signed in | The user and their role in each course |
+| `PATCH /me` | signed in | Sets the name TAs see |
 | `POST /courses` | signed in | Creates a course; the creator becomes instructor |
 | `GET /courses` | signed in | Courses the user belongs to |
 | `POST /courses/join/{join_code}` | signed in | Adds the user to the course as a student |
@@ -75,6 +76,10 @@ The resume numbers come straight from these tables: wait time is `called_at - jo
 | `WS /ws/sessions/{session_id}` | member | Pushes live changes: TAs get the full queue, students get only their own spot |
 
 Every endpoint checks the role, and tests prove a student can't call TA endpoints.
+
+**Sign-in link.** The email links to the web app at `/signin#token=…`. The page shows a Sign in button that sends the token to `POST /auth/verify`. Two reasons: mail scanners such as Microsoft Safe Links open every link in an email, and a plain GET link would be used up before the student clicked it; and a token after `#` never reaches server logs or Referer headers.
+
+**Cross-site requests.** Browsers send an `Origin` header with every POST, PATCH and DELETE. The API refuses those from any origin other than `APP_URL`, on top of the SameSite=Lax cookie.
 
 ## Not in version 1
 

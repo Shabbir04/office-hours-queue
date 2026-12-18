@@ -27,6 +27,26 @@ Then open http://localhost:8080. nginx serves the web page and passes `/api/...`
 - `docker compose up --build --detach` starts everything in the background.
 - `docker compose down` stops it and keeps the database's data.
 - `docker compose down --volumes` also deletes the data.
+- `scripts/smoke-test.sh` checks the running stack from outside, including a full sign-in.
+
+### Signing in on your laptop
+
+Sign-in emails go to Mailpit, a local inbox, at http://localhost:8025 (it starts because `.env` has `COMPOSE_PROFILES=dev`). Ask for a link on the sign-in page with any `@luc.edu` address, then open the email in Mailpit and click the link. No real email is sent.
+
+### Sending real email (Gmail)
+
+The live server sends sign-in links from a Gmail account made for the project. Turn on 2-Step Verification for that account, create an [app password](https://myaccount.google.com/apppasswords), and set these in the server's `.env`:
+
+```bash
+APP_URL=https://your-name.duckdns.org
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USERNAME=your-project-address@gmail.com
+SMTP_PASSWORD=the-16-letter-app-password
+MAIL_FROM=Office Hours Queue <your-project-address@gmail.com>
+```
+
+Leave `COMPOSE_PROFILES` out on the server, so Mailpit doesn't run there. Send a test link to your own luc.edu inbox and check it doesn't land in spam.
 
 The database takes its password from `.env` the first time it starts. Changing `.env` later doesn't change the database's password unless you also delete the data with `docker compose down --volumes`.
 
@@ -45,7 +65,7 @@ ruff check . && ruff format --check .   # lint and formatting
 uvicorn app.main:app --reload           # start the API on http://127.0.0.1:8000
 ```
 
-The interactive API docs are at http://127.0.0.1:8000/docs. The course endpoints need the database: start uvicorn with `DATABASE_URL` set as shown under [Database migrations](#database-migrations). Until sign-in arrives in week 5 they answer 401 to everyone; the tests act as chosen users instead.
+The interactive API docs are at http://127.0.0.1:8000/docs. Most endpoints need the database: start uvicorn with `DATABASE_URL` set as shown under [Database migrations](#database-migrations). Without `SMTP_HOST`, sign-in emails are written to the API's log, so you can copy the link from there.
 
 The tests build their own database, `office_hours_test`, on the Docker Compose PostgreSQL, using the password in `.env`. They wipe it each run and never touch the `office_hours` database. To use another PostgreSQL, set `TEST_DATABASE_URL`; the database name must end in `_test`.
 
@@ -81,7 +101,7 @@ GitHub Actions runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on ev
 
 - **Back end:** ruff lint and formatting, then pytest against a PostgreSQL 19 container, then the migrations down and up again, on Python 3.13 and 3.15.
 - **Front end:** oxlint, Vitest, then the type check and production build.
-- **Docker Compose:** builds and starts all three containers, then checks the web page and the API through nginx.
+- **Docker Compose:** builds and starts the containers, then runs `scripts/smoke-test.sh`: the web page, the API through nginx, the migrations, and a real magic-link sign-in read from Mailpit. Then it recreates only the API and checks nginx still reaches it.
 
 ## Docs
 

@@ -1,0 +1,51 @@
+# nginx serves the built React app and passes /api requests to the API container.
+# This is a template: when the container starts, ${API_UPSTREAM} and
+# ${NGINX_LOCAL_RESOLVERS} are filled in from environment variables (see the Dockerfile).
+
+# Look the API's address up again every 10 seconds, so nginx follows the API container
+# when it's recreated with a new address, for example on a deploy. The DNS server comes
+# from the container's /etc/resolv.conf, so this works in Docker and in Kubernetes.
+resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+
+# For the live queue: a WebSocket starts as a normal request that asks to "upgrade".
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 8080;
+    server_name _;
+    server_tokens off;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # The browser sees one address for the page and the API, so the API needs no CORS setup.
+    location /api/ {
+        # A variable makes nginx use the resolver above instead of an address fixed at startup.
+        set $api_upstream http://${API_UPSTREAM};
+        proxy_pass $api_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        # Live queue connections stay open through a whole session.
+        proxy_read_timeout 1h;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Built files have a hash in their names, and a new build gets new names,
+    # so browsers can keep them for a year.
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+
+    # Any other path gets the app's page. Browsers check for a new version on every visit.
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri $uri/ /index.html;
+    }
+}

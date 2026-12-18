@@ -14,7 +14,9 @@ from sqlalchemy import URL, Engine, create_engine, make_url, text
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
+from app.config import Settings
 from app.db import get_db
+from app.mail import Mailer
 from app.main import API_PREFIX, create_app
 from app.models import User
 
@@ -203,3 +205,42 @@ def course(
     assert clients["student"].post(f"/courses/join/{join_code}").status_code == 201
 
     return SimpleNamespace(id=course_id, join_code=join_code, users=users, **clients)
+
+
+# ---------- Real sign-in, as a browser does it ----------
+
+
+class FakeMailer:
+    """Keeps sent emails in a list instead of sending them."""
+
+    def __init__(self) -> None:
+        self.sent: list[SimpleNamespace] = []
+
+    def send(self, to: str, subject: str, body: str) -> None:
+        self.sent.append(SimpleNamespace(to=to, subject=subject, body=body))
+
+
+@pytest.fixture
+def mailbox() -> FakeMailer:
+    return FakeMailer()
+
+
+@pytest.fixture
+def browser(
+    db: Session, mailbox: FakeMailer, test_clients: list[TestClient]
+) -> Callable[..., TestClient]:
+    """A new browser: no test header, the app's real sign-in check, and its own cookies.
+
+    browser(app_url="https://...") makes one for an app with other settings, and
+    browser(mailer=...) one with another way of sending email.
+    """
+
+    def make(mailer: Mailer | None = None, **settings: object) -> TestClient:
+        settings = {"app_url": "http://testserver"} | settings
+        app = create_app(Settings(**settings), mailer or mailbox)
+        app.dependency_overrides[get_db] = lambda: db
+        client = TestClient(app, base_url=BASE_URL)
+        test_clients.append(client)
+        return client
+
+    return make

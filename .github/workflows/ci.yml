@@ -109,19 +109,18 @@ jobs:
           persist-credentials: false
       - name: Make a throwaway database password
         # This database lives only for this run, so a random password is enough.
-        run: echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
+        # COMPOSE_PROFILES=dev also starts Mailpit, which catches the sign-in emails.
+        run: |
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
+          echo "COMPOSE_PROFILES=dev" >> .env
       - name: Build and start the database, API and web page
         run: docker compose up --build --detach --wait --wait-timeout 180
-      - name: Check the web page and the API through nginx
+      - name: Smoke test, including a real magic-link sign-in through Mailpit
+        run: scripts/smoke-test.sh
+      - name: Recreate only the API, as a deploy does, and check nginx still reaches it
         run: |
-          curl --fail --silent --show-error http://localhost:8080/ | grep --quiet '<title>Office Hours Queue</title>'
-          curl --fail --silent --show-error http://localhost:8080/api/v1/health | grep --quiet '"status":"ok"'
-          echo "Web page and API both answered."
-      - name: Check the API set up the database and turns away visitors who aren't signed in
-        run: |
-          docker compose exec -T api alembic current | grep --quiet '(head)'
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:8080/api/v1/courses)" = 401
-          echo "Migrations are applied, and /courses needs sign-in."
+          docker compose up --detach --force-recreate --wait api
+          curl --fail --silent --show-error http://localhost:8080/api/v1/health
       - name: Show container logs
         if: failure()
         run: docker compose logs

@@ -11,6 +11,11 @@ RUN npm run build
 
 # This nginx image runs as a normal user instead of root.
 FROM nginxinc/nginx-unprivileged:1.30-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# The image fills in the template at startup. Only these two variables are filled in,
+# so nginx's own $variables are left alone.
+ENV API_UPSTREAM=api:8000 \
+    NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
+    NGINX_ENVSUBST_FILTER="^(API_UPSTREAM|NGINX_LOCAL_RESOLVERS)$"
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080

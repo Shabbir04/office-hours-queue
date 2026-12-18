@@ -32,11 +32,22 @@ services:
     environment:
       # Only letters and digits in POSTGRES_PASSWORD, since it goes inside this URL.
       DATABASE_URL: postgresql+psycopg://office_hours:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example first)}@db:5432/office_hours
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      # On your laptop, sign-in emails go to Mailpit: open http://localhost:8025 to read them.
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-Office Hours Queue <queue@localhost>}
     # Bring the tables up to date first, then start the API.
     command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_healthy
+        required: false
     healthcheck:
       test:
         - CMD
@@ -60,6 +71,19 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+  # A local inbox for sign-in emails. It starts only with COMPOSE_PROFILES=dev (set in
+  # .env.example), so the live server, which sends through Gmail, doesn't run it.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    profiles: [dev]
+    ports:
+      - "127.0.0.1:8025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
 volumes:
   # Keeps the database's data when the containers stop or are rebuilt.

@@ -14,7 +14,10 @@ from app.config import get_settings
 def get_engine() -> Engine:
     # Made on first use, so /health works even before DATABASE_URL is set.
     # pool_pre_ping replaces connections the database closed, for example after a restart.
-    return create_engine(get_settings().database_url, pool_pre_ping=True)
+    url = get_settings().database_url
+    if not url:
+        raise RuntimeError("Set DATABASE_URL to connect to PostgreSQL (see the README).")
+    return create_engine(url, pool_pre_ping=True)
 
 
 def get_db() -> Iterator[Session]:
