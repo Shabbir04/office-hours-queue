@@ -14,6 +14,33 @@ A live queue for university office hours. Students join from their phone with a 
 - **Monitoring:** Prometheus metrics, Grafana Alloy, node_exporter and postgres_exporter, into Grafana Cloud
 - **Kubernetes practice:** a Helm chart, tested on a kind cluster in CI
 
+## How it works
+
+```mermaid
+flowchart LR
+    phone["Students and TAs<br/>(phone or laptop)"] -- HTTPS --> proxy
+    subgraph server ["One EC2 server (t3.small)"]
+        proxy["nginx on the server<br/>HTTPS, sign-in limit"] --> web
+        subgraph compose ["Docker Compose"]
+            web["web: nginx<br/>the React page, /api proxy"] -- "/api and the live WebSocket" --> api["api: FastAPI"]
+            api -- "SQL, and NOTIFY<br/>when a queue changes" --> db[("PostgreSQL")]
+            db -. "LISTEN" .-> api
+            alloy["Grafana Alloy"]
+        end
+    end
+    api -- "sign-in links (SMTP)" --> gmail["Gmail"]
+    db -. "nightly pg_dump" .-> s3[("S3 backups")]
+    alloy -. "metrics and logs" .-> grafana["Grafana Cloud<br/>dashboards, alerts"]
+```
+
+When a student joins the line:
+
+1. The page sends `POST /api/v1/sessions/{id}/entries`.
+2. The API adds the row, and in the same transaction sends a PostgreSQL `NOTIFY` with the course's id.
+3. Once the transaction commits, PostgreSQL passes the notice to the one connection in each API process that `LISTEN`s.
+4. That process wakes every WebSocket watching the course. Each reads the course again as its person may see it (TAs get the whole line, a student only their own spot) and sends the whole state. At most 4 read at once.
+5. Every open page shows the new line, usually within a fraction of a second ([load test](loadtest/README.md)).
+
 ## Run everything with Docker
 
 Needs Docker with Compose. One command starts the database (PostgreSQL), the API and the web page.
@@ -100,7 +127,7 @@ npm run dev        # start the app on http://localhost:5173
 
 ### End-to-end tests
 
-Playwright drives two real browser windows, a TA and a student, against the whole app in Docker: sign in with links read from Mailpit, create a course, open office hours, join with the keyboard only, call, mark helped. Both windows must update without reloading, and axe must find no WCAG 2.1 AA problems. A second test cuts the student's live connection, calls them meanwhile, and checks the page reconnects and catches up.
+Playwright drives two real browser windows, a TA and a student, against the whole app in Docker: sign in with links read from Mailpit, create a course, open office hours, join with the keyboard only, call, mark helped. Both windows must update without reloading, and axe must find no WCAG 2.1 AA problems on any screen. A second test cuts the student's live connection, calls them meanwhile, and checks the page reconnects and catches up. A third checks the error screens: a page that doesn't exist, a join link with no course, and an API that can't be reached.
 
 ```bash
 docker compose up --build --detach --wait
@@ -131,6 +158,33 @@ The app also runs on Kubernetes from a Helm chart (`scripts/kind-up.sh` starts i
 ## Load test
 
 [Locust](https://locust.io) plays 200 students with the course page open in one queue, and a TA calling the next student every 3 seconds ([loadtest/](loadtest/README.md)). The first run broke: after each change, all 200 pages re-read the course at once and took every database connection. A quarter of requests failed, and joining the line took up to 2.5 minutes. Now at most 4 pages read at once. The second run had no failures; joining took 34 ms at the 95th percentile, and every page showed the line moving within 0.33 s.
+
+## Design decisions
+
+**Sign in with an emailed link, for luc.edu addresses only.** There are no passwords to store or leak, and every student already has a luc.edu inbox. The token is after the `#` in the link, so it never reaches server logs, and the page sends it with a POST when the person presses Sign in, so mail scanners that open every link can't use it up. Links and session cookies are stored only as SHA-256 hashes. *Cost:* sign-in depends on the email arriving ([known issues](docs/known-issues.md#security)). Loyola single sign-on isn't in version 1.
+
+**Live updates go through PostgreSQL, not Redis or polling.** `NOTIFY` is part of the transaction, so a page never hears about a change that was rolled back, and it works with any number of API processes, with no extra service to run. Each update sends the whole state, not a diff, so a page that reconnects is right with its first message. *Cost:* every open page reads the course again after each change; the load test found the limit and the fix.
+
+**The page and the API share one address.** nginx serves the page and passes `/api` on, so there's no CORS to set up. The session cookie is HttpOnly and SameSite=Lax, and the API refuses changes whose `Origin` is another website, WebSockets included.
+
+**One server, not Kubernetes.** One course doesn't need more, and the budget is $0 ([why](#why-one-server-not-kubernetes)). The Helm chart is tested in CI for when it does.
+
+**No SSH and no stored AWS keys.** Port 22 is closed. GitHub Actions signs in to AWS with its OIDC token, and deploys with SSM Run Command. The Gmail app password and the Grafana Cloud settings live in SSM Parameter Store, where only the server can read them.
+
+**Tests run against the real thing.** pytest uses PostgreSQL, not SQLite. The server's nginx configs are tested on nginx 1.24, as Ubuntu 24.04 runs. Sign-in emails go to a real inbox (Mailpit) and Playwright clicks the link. The Helm chart is installed on a real cluster (kind).
+
+## Incidents
+
+None of these reached users, since the app isn't live yet. Each one has a test now, so it can't come back unnoticed.
+
+| Date | What happened | Why | Fix |
+|---|---|---|---|
+| Dec 18, 2026 | The smoke test failed in CI now and then, with no message | `curl ... \| grep --quiet` under `pipefail`: grep exits at its first match, curl fails writing to the closed pipe, and the pipeline fails though the check passed | Read the whole output, then give it to grep (`24be972`); shellcheck flags the pattern (SC2337) |
+| Dec 18, 2026 | CI on `main` failed twice in the smoke test's sign-in step | It fetched the newest email twice. When a new one arrived in between, the token came from the old email | One fetch for both checks (`be1526e`) |
+| Dec 18, 2026 | Right after the API was replaced, as a deploy does, the page got 502 for up to 10 seconds | Docker gave the new API container a new address, and nginx kept the old one for 10 seconds | Look it up again after 1 second (`f7fe63c`). `scripts/test-api-moves.sh` makes sure the address changes, and it fails with the old setting |
+| Dec 18, 2026 | With 200 students in the load test, 26% of requests failed and joining took up to 2.5 minutes | After every change, all 200 pages read the course at once and used all 15 database connections | At most 4 pages read at once (`a7ec19d`), tested in `test_live.py` |
+| Dec 18, 2026 | Trivy found 4 critical CVEs in the web image's nginx | Its base image, `nginxinc/nginx-unprivileged`, had stopped getting updates in October | nginx's official image, run as the same non-root user; Trivy runs in CI now |
+| Dec 18, 2026 | The API wouldn't start on Kubernetes | The image named its user (`appuser`), and Kubernetes needs a number to check it isn't root | `USER 10001` (`49aa4c2`) |
 
 ## Docs
 
