@@ -65,7 +65,12 @@ These steps are yours, because they need a Grafana Cloud account. Until they're 
 
    Then run the Deploy workflow: it sees the settings and starts Alloy, node_exporter and postgres_exporter.
 
-5. **Import the dashboard:** in Grafana, Dashboards → New → Import, upload [`monitoring/dashboard.json`](../monitoring/dashboard.json), and pick your Prometheus data source.
+5. **Import the three dashboards:** in Grafana, Dashboards → New → Import. Upload each file from [`monitoring/dashboards/`](../monitoring/dashboards/) and pick your Prometheus data source:
+   - `app-health.json`: is the API up, and how many requests fail or are slow
+   - `queue.json`: students waiting, wait times, live connections, sign-in emails
+   - `server.json`: CPU, memory, disk, the database and backups
+
+   Each has links to the other two. To change a panel, edit `make.py` there and run it, rather than editing the JSON.
 
 6. **Upload the alert rules** with mimirtool. Make a second token with the `rules:write` scope for this, so Alloy's token can't change alerts. Use the Prometheus URL from step 2 without `/api/prom/push`:
 
@@ -80,6 +85,15 @@ These steps are yours, because they need a Grafana Cloud account. Until they're 
 
 8. **Check from outside:** make a free [UptimeRobot](https://uptimerobot.com) HTTP monitor on `https://your-name.duckdns.org/api/v1/health`, every 5 minutes. It works even if the whole server, and so Alloy, is down.
 
+## Every Sunday
+
+The free plan keeps 14 days of data. Copy the week's numbers into [weekly-notes.md](weekly-notes.md):
+
+- **Uptime:** UptimeRobot → your monitor → the last 7 days.
+- **Response time:** in Grafana Explore, with the time range set to the last 7 days, run `histogram_quantile(0.95, sum by (le) (rate(ohq_http_request_duration_seconds_bucket[7d])))`.
+- **Median wait:** the same, with `histogram_quantile(0.5, sum by (le) (rate(ohq_queue_wait_seconds_bucket[7d])))`.
+- **Sessions run and students helped:** from the database, which keeps everything, so these can wait until week 17 if you prefer.
+
 ## How it's tested
 
 - **pytest** (`backend/tests/test_metrics.py`) covers:
@@ -88,8 +102,9 @@ These steps are yours, because they need a Grafana Cloud account. Until they're 
 - **promtool:** each alert fires when it should and stays quiet when it shouldn't. Five deliberate loosenings were each caught: the 300 ms line, the 80% disk, the 26-hour backup, the 5% error rate, and the traffic floor.
 - **`monitoring/test.sh`**, in CI's Docker job, runs the real Alloy, node_exporter and postgres_exporter against the running app, with a local Prometheus standing in for Grafana Cloud. It checks:
   - every metric the alerts use arrives, including a backup's time through node_exporter
-  - all 20 dashboard queries run
+  - all 26 queries in the three dashboards run (CI also checks the JSON matches `make.py`)
   - all 10 alert rules load and evaluate, and none fires on a healthy app
   - the series count stays under budget
   - port 9464 isn't published, and nginx doesn't serve `/metrics`
+- **`terraform test`** (`infra/aws/tests/firewall.tftest.hcl`, with a fake AWS provider): the firewall opens only 80 and 443, so ports 9464, 9100, 9187, 5432 and 22 stay closed to the internet. Adding a rule for 9464 makes it fail.
 - **`deploy/test-install.sh`:** the deploy leaves monitoring off without the Grafana Cloud settings, and turns it on with them.

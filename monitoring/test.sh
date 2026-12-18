@@ -56,9 +56,11 @@ for metric in \
   'ohq_signin_emails_total{result="failed"}' \
   'ohq_queue_wait_seconds_count' \
   'pg_up == 1' \
+  'pg_database_size_bytes{datname="office_hours"}' \
   "$root_disk" \
   'node_memory_MemAvailable_bytes' \
-  'ohq_backup_last_success_timestamp_seconds'; do
+  'ohq_backup_last_success_timestamp_seconds' \
+  'ohq_backup_size_bytes'; do
   for _ in $(seq 40); do
     [ "$(results "$metric")" -gt 0 ] && break
     sleep 2
@@ -69,11 +71,11 @@ done
 
 # Every dashboard query runs (Grafana's own variables swapped for fixed values).
 # shellcheck disable=SC2016 # $__rate_interval is Grafana's, not the shell's
-jq -r '.. | objects | select(has("expr")) | .expr' monitoring/dashboard.json \
+jq -r '.. | objects | select(has("expr")) | .expr' monitoring/dashboards/*.json \
   | sed -e 's/\$__rate_interval/1m/g' | while IFS= read -r expr; do
     [ "$(query "$expr" | jq -r .status)" = success ] || fail "dashboard query: $expr"
   done
-echo "ok: all $(jq '[.. | objects | select(has("expr"))] | length' monitoring/dashboard.json) dashboard queries run"
+echo "ok: all $(jq -s '[.[] | .. | objects | select(has("expr"))] | length' monitoring/dashboards/*.json) dashboard queries run"
 
 # The alert rules load, evaluate without errors, and none fires on a healthy app.
 for _ in $(seq 20); do

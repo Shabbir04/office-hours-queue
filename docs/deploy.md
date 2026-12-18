@@ -130,7 +130,7 @@ It backs up the current database first, stops the API, restores, and starts the 
 
 ## Monitoring
 
-Metrics, the dashboard and alerts are in [monitoring.md](monitoring.md). They start on the next deploy after you add the Grafana Cloud settings to SSM.
+Metrics, dashboards and alerts are in [monitoring.md](monitoring.md). They start on the next deploy after you add the Grafana Cloud settings to SSM.
 
 ## Security
 

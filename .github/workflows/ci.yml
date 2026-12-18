@@ -194,6 +194,8 @@ jobs:
             terraform -chdir="$stack" init -backend=false -input=false
             terraform -chdir="$stack" validate
           done
+      - name: terraform test (only HTTP and HTTPS open to the internet)
+        run: terraform -chdir=infra/aws test
       - name: tflint, with the AWS rules
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -211,6 +213,8 @@ jobs:
             prom/prometheus:v3.17.0 check rules alerts.yml
           docker run --rm -v "$PWD/monitoring:/m:ro" -w /m --entrypoint promtool \
             prom/prometheus:v3.17.0 test rules alerts.test.yml
+      - name: Dashboards match monitoring/dashboards/make.py
+        run: python3 monitoring/dashboards/make.py --check
       - name: Alloy config is well-formed
         run: |
           docker run --rm -v "$PWD/monitoring:/m:ro" --entrypoint /bin/alloy \
