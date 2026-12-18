@@ -1,16 +1,16 @@
 """Courses: create one, join one, and manage its TAs and members."""
 
-import re
 import secrets
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Response, status
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import STAFF, CurrentUser, Db, require_role
+from app.api.fields import LucEmail, required_text
 from app.db import broken_rule
 from app.models import (
     Course,
@@ -27,16 +27,10 @@ router = APIRouter(prefix="/courses", tags=["courses"])
 # No 0/O or 1/I/L, so a code read aloud or copied from a projector comes out right.
 JOIN_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 JOIN_CODE_LENGTH = 8
-LUC_EMAIL = re.compile(r"[a-z0-9._%+-]+@luc\.edu")
 
 
 def new_join_code() -> str:
     return "".join(secrets.choice(JOIN_CODE_ALPHABET) for _ in range(JOIN_CODE_LENGTH))
-
-
-def required_text(max_length: int) -> StringConstraints:
-    """Surrounding spaces are removed, and the field can't be left blank."""
-    return StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)
 
 
 class CourseCreate(BaseModel):
@@ -59,18 +53,7 @@ class CourseOut(BaseModel):
 class TaCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    email: Annotated[
-        str,
-        StringConstraints(strip_whitespace=True, to_lower=True, max_length=254),
-        Field(examples=["ta@luc.edu"]),
-    ]
-
-    @field_validator("email")
-    @classmethod
-    def must_be_luc_edu(cls, email: str) -> str:
-        if not LUC_EMAIL.fullmatch(email):
-            raise ValueError("Use a luc.edu email address.")
-        return email
+    email: LucEmail
 
 
 class MemberOut(BaseModel):
