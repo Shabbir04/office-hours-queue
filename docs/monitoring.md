@@ -4,7 +4,7 @@ Metrics go from the server to Grafana Cloud's free plan: dashboards, alerts, and
 
 ```
 api :9464 ─────────┐
-node-exporter :9100 ┼─▶ Grafana Alloy ──HTTPS push──▶ Grafana Cloud: dashboard, alert rules ──▶ email
+node-exporter :9100 ┼─▶ Grafana Alloy ──HTTPS push──▶ Grafana Cloud: dashboards, alert rules ──▶ email
 postgres-exporter ──┘         (every 30 s)
 
 UptimeRobot ──HTTPS──▶ https://your-name.duckdns.org/api/v1/health   (checks from outside)

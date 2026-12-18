@@ -2,10 +2,12 @@
 # This is a template: when the container starts, ${API_UPSTREAM} and
 # ${NGINX_LOCAL_RESOLVERS} are filled in from environment variables (see the Dockerfile).
 
-# Look the API's address up again every 10 seconds, so nginx follows the API container
-# when it's recreated with a new address, for example on a deploy. The DNS server comes
-# from the container's /etc/resolv.conf, so this works in Docker and in Kubernetes.
-resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+# Look the API's address up again after a second, so nginx follows the API container
+# when it's recreated with a new address, for example on a deploy. With 10 seconds,
+# requests right after a deploy got 502 until the old address expired
+# (scripts/test-api-moves.sh checks this). The DNS server comes from the container's
+# /etc/resolv.conf, so this works in Docker and in Kubernetes, and a lookup there is cheap.
+resolver ${NGINX_LOCAL_RESOLVERS} valid=1s ipv6=off;
 
 # For the live queue: a WebSocket starts as a normal request that asks to "upgrade".
 map $http_upgrade $connection_upgrade {
