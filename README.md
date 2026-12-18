@@ -128,9 +128,14 @@ The live server is one EC2 instance made by Terraform ([`infra/`](infra)). Every
 
 The app also runs on Kubernetes from a Helm chart (`scripts/kind-up.sh` starts it on a local kind cluster), but the live app stays on one server. One course doesn't need more. An EKS control plane alone would cost about $73 a month, against a $0 budget, and running Kubernetes on the same 2 GB server would take memory from the app. The risks one server has are covered by nightly backups, Terraform that rebuilds it, and an outside uptime check. With several courses, or a need for deploys with no break at all, the chart is the starting point: live updates already work with any number of API processes. [docs/kubernetes.md](docs/kubernetes.md) has the details.
 
+## Load test
+
+[Locust](https://locust.io) plays 200 students with the course page open in one queue, and a TA calling the next student every 3 seconds ([loadtest/](loadtest/README.md)). The first run broke: after each change, all 200 pages re-read the course at once and took every database connection. A quarter of requests failed, and joining the line took up to 2.5 minutes. Now at most 4 pages read at once. The second run had no failures; joining took 34 ms at the 95th percentile, and every page showed the line moving within 0.33 s.
+
 ## Docs
 
 - [Version 1 spec](docs/spec.md): roles, rules, screens, tables and API
 - [Deploying to AWS](docs/deploy.md): setup, costs, day-to-day operations, restores
 - [Monitoring](docs/monitoring.md): metrics, alerts, the Grafana Cloud setup
 - [Kubernetes](docs/kubernetes.md): the Helm chart, running it on kind, and why the live app doesn't use it
+- [Load test](loadtest/README.md): 200 students in one queue, what broke and the fix

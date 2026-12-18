@@ -95,6 +95,7 @@ def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -
     # Live connections open a short database session for each update (tests swap this).
     app.state.open_db = lambda: Session(get_engine())
     app.state.listener = None
+    app.state.live_refresh_limiter = None  # made on the event loop, at the first page
     app.state.metrics = Metrics(
         open_db=lambda: app.state.open_db(),
         live_connections=lambda: app.state.hub.connections,

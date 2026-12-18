@@ -4,8 +4,10 @@ The live tests use real commits (the `live_app` fixture) because PostgreSQL send
 NOTIFY only when a transaction commits.
 """
 
+import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager
 from types import SimpleNamespace
 
 import pytest
@@ -342,3 +344,46 @@ def test_the_hub_wakes_only_the_course_that_changed() -> None:
         hub.wake_all()
         assert two._changed.is_set()
     assert hub.connections == 0
+
+
+def test_only_a_few_pages_read_their_state_at_once(
+    live_app: TestClient, people: SimpleNamespace
+) -> None:
+    """After a change every page reads the course again, but never more than
+    live_refreshes_at_once at a time, so HTTP requests always find a database connection."""
+    live_app.app.state.settings.live_refreshes_at_once = 2
+    real_open_db = live_app.app.state.open_db
+    reading, most = [0], [0]
+    lock = threading.Lock()
+
+    @contextmanager
+    def slow_counted_db() -> Iterator[Session]:
+        with lock:
+            reading[0] += 1
+            most[0] = max(most[0], reading[0])
+        try:
+            time.sleep(0.05)  # long enough for refreshes to overlap without the limit
+            with real_open_db() as db:
+                yield db
+        finally:
+            with lock:
+                reading[0] -= 1
+
+    live_app.app.state.open_db = slow_counted_db
+    with ExitStack() as stack:
+        pages = [
+            stack.enter_context(
+                live_app.websocket_connect(LIVE.format(people.course_id), headers=people.student)
+            )
+            for _ in range(6)
+        ]
+        for page in pages:
+            next_state(page)
+        live_app.post(
+            f"/sessions/{people.session_id}/entries",
+            json={"topic": "Lab 4", "place": "zoom"},
+            headers=people.student,
+        )
+        for page in pages:  # every page still gets the change
+            until(page, lambda s: s["spot"] is not None)
+    assert most[0] == 2

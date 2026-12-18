@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     # A live queue connection with no changes gets a ping this often, so the page can tell
     # a quiet queue from a dead connection.
     live_ping_seconds: float = Field(25, gt=0)
+    # After a change, every open page reads the course again. At most this many do it at
+    # once, so they never take all the database connections (see loadtest/README.md).
+    live_refreshes_at_once: int = Field(4, gt=0)
 
     # The instructor's stats page shows the busiest hours in this time zone.
     timezone: str = "America/Chicago"

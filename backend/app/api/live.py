@@ -4,11 +4,11 @@ from collections.abc import Awaitable, Callable
 from typing import Literal
 
 import anyio
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, status
+import anyio.to_thread
+from fastapi import APIRouter, FastAPI, HTTPException, WebSocket, WebSocketDisconnect, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from starlette.concurrency import run_in_threadpool
 
 from app.api.courses import CourseOut, course_out
 from app.api.deps import MEMBERS, STAFF, CurrentUser, Db, require_role
@@ -94,6 +94,22 @@ def state_for_token(open_db: Callable[[], Session], token: str | None, course_id
         return StateMessage(state=course_state(db, course_id, user)).model_dump_json()
 
 
+def refresh_limiter(app: FastAPI) -> anyio.CapacityLimiter:
+    """How many pages may read their state at once, in this process.
+
+    After a change, every open page reads the course again in a thread, each holding a
+    database connection. In the load test, 200 pages without a limit took every
+    connection, and joining or calling next waited 30 seconds and failed. A page waiting
+    its turn loses nothing: it reads the state once, with every change made meanwhile.
+    """
+    if app.state.live_refresh_limiter is None:
+        # Made here, on the event loop, as anyio needs.
+        app.state.live_refresh_limiter = anyio.CapacityLimiter(
+            app.state.settings.live_refreshes_at_once
+        )
+    return app.state.live_refresh_limiter
+
+
 @router.websocket("/courses/{course_id}/live")
 async def live_course(websocket: WebSocket, course_id: int) -> None:
     """The course state, sent now and again after every change.
@@ -116,8 +132,12 @@ async def live_course(websocket: WebSocket, course_id: int) -> None:
         try:
             while True:
                 try:
-                    message = await run_in_threadpool(
-                        state_for_token, app.state.open_db, token, course_id
+                    message = await anyio.to_thread.run_sync(
+                        state_for_token,
+                        app.state.open_db,
+                        token,
+                        course_id,
+                        limiter=refresh_limiter(app),
                     )
                 except HTTPException as error:
                     code = CLOSE_CODES[error.status_code]

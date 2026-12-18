@@ -38,3 +38,7 @@ crash.log
 .vscode/
 .idea/
 .DS_Store
+
+# Load test: sign-in tokens for throwaway users, and results
+loadtest/people.json
+loadtest/results/
