@@ -55,6 +55,8 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
+          # The repository is public, so its run logs are too.
+          mask-aws-account-id: true
       - name: Build and push the images (skipped when this commit's images exist)
         run: |
           aws ecr get-login-password | docker login --username AWS --password-stdin "$ECR_REGISTRY"

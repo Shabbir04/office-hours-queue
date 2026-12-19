@@ -1,6 +1,6 @@
 # Known issues
 
-What's known to be missing or weak, why it's accepted for now, and what would fix it. Last checked December 18, 2026.
+What's known to be missing or weak, why it's accepted for now, and what would fix it. Last checked December 19, 2026.
 
 ## Security
 
@@ -33,6 +33,10 @@ The app runs none of these programs, and it doesn't use SQLite. CI fails on any 
 
 **A sign-in counts only in the browser where the link is opened.** Email apps open links in the default browser, so someone who asks for a link in Safari and opens it in Chrome, or asks on a laptop and opens the email on a phone, is signed in only there. The screens and the email say to open the link in the same browser, or to copy it there. **What would fix it:** a short code in the email that can be typed on the page that asked for it.
 
+## Feedback
+
+**Sending feedback needs a GitHub account.** The "Send feedback" link opens a form on this repository's public issue tracker, and GitHub asks anyone who isn't signed in to sign in or make an account first. Most students won't have one, so they're likely to stop there. **What would fix it:** build the front end with `VITE_FEEDBACK_URL` set to a form that needs no GitHub account (the app then links there instead), or add a feedback form to the app itself.
+
 ## Kubernetes (practice only)
 
 The Helm chart is tested in CI but isn't how the app runs live ([why](kubernetes.md#why-the-live-app-stays-on-one-server)). It has no HTTPS, and no per-client sign-in limit, since nginx there sees every request coming from Traefik.
@@ -48,4 +52,3 @@ The Helm chart is tested in CI but isn't how the app runs live ([why](kubernetes
 These need the owner's own accounts or decisions, so they're not done in code:
 
 - Grafana Cloud and UptimeRobot, and each alert firing once to the phone: [monitoring.md](monitoring.md)
-- The "Send feedback" link opens a GitHub issue form, which works only if the repository is public or `VITE_FEEDBACK_URL` points somewhere else; the form also expects a `feedback` label in the repository

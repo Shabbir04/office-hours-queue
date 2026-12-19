@@ -230,6 +230,10 @@ jobs:
         run: |
           docker run --rm -v "$PWD/monitoring:/m:ro" --entrypoint /bin/alloy \
             grafana/alloy:v1.23.0 fmt /m/config.alloy > /dev/null
+      - name: The feedback issue form matches GitHub's schema
+        run: |
+          pipx run --spec check-jsonschema==0.40.0 check-jsonschema \
+            --builtin-schema vendor.github-issue-forms .github/ISSUE_TEMPLATE/feedback.yml
       - name: Rehearse the server install in Ubuntu 24.04, first deploy and redeploy
         run: deploy/test-install.sh
 
