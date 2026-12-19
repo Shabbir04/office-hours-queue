@@ -78,17 +78,29 @@ These steps are yours: they need your AWS sign-in, a DuckDNS account and a Googl
 
    The deploy role trusts only this repository's `main` branch, by the name GitHub gives it in its sign-in token (`github_subject`). This repository uses GitHub's immutable subjects, which add the owner's and the repository's numeric IDs. For a fork or a new repository, read yours with `gh api repos/OWNER/NAME/actions/oidc/customization/sub` and set `github_subject` to its `sub_claim_prefix`, or to `repo:OWNER/NAME` if immutable subjects are off. If it's wrong, the deploy fails with "Not authorized to perform sts:AssumeRoleWithWebIdentity".
 
-7. **Point DuckDNS at the server:** paste `terraform output -raw public_ip` into your subdomain's IP field on duckdns.org.
+7. **Point DuckDNS at the server:** paste `terraform output -raw public_ip` into your subdomain's IP field on duckdns.org and click **update ip**. Check that it took, since the page doesn't always save it:
 
-8. **Gmail, for sign-in emails.** Make an [app password](https://myaccount.google.com/apppasswords) for the Gmail account the app sends from. Then store it in SSM Parameter Store, where only the server can read it. The `read` prompt keeps it out of your shell history:
+   ```bash
+   dig +short your-name.duckdns.org @ns1.duckdns.org
+   ```
+
+   If that still shows the old address, open this in your browser with your own token from the DuckDNS page. It answers `OK` when the address is saved. Don't paste the token anywhere else: anyone with it can point your name somewhere else.
+
+   ```
+   https://www.duckdns.org/update?domains=your-name&token=YOUR-TOKEN&ip=PUBLIC-IP
+   ```
+
+8. **Gmail, for sign-in emails.** Make an [app password](https://myaccount.google.com/apppasswords) for the Gmail account the app sends from. Then store it in SSM Parameter Store, where only the server can read it. The `read` prompt keeps it out of your shell history, and works in both zsh (the Mac's shell) and bash:
 
    ```bash
    aws ssm put-parameter --name /ohq/smtp_username --type String --value you@gmail.com
-   read -rs -p "App password: " pw && aws ssm put-parameter --name /ohq/smtp_password --type SecureString --value "$pw"; unset pw
+   printf 'App password: '; read -rs pw; echo; aws ssm put-parameter --name /ohq/smtp_password --type SecureString --value "$pw"; unset pw
    aws ssm put-parameter --name /ohq/mail_from --type String --value "Office Hours Queue <you@gmail.com>"
    ```
 
    Until you do this, the app still runs, but sign-in links go to the API's log instead of email.
+
+   The server reads these when it's deployed, so if the app is already running, deploy again afterwards: `gh workflow run deploy.yml --ref main`.
 
 9. **Tell GitHub where to deploy.** From the repository folder, with `gh` signed in:
 
