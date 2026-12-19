@@ -2,7 +2,7 @@
 
 A live queue for university office hours. Students join from their phone with a topic and see their spot in line. TAs see who is next and call them in order, whether the student is in the room or on Zoom.
 
-**Status:** in development. Version 1 is due to launch in a Loyola University Chicago course in February 2027.
+**Status:** live at **https://officehours-luc.duckdns.org** since December 18, 2026, with no real users yet. The pilot with a Loyola University Chicago course is planned for February 2027.
 
 ## Stack
 
@@ -13,6 +13,20 @@ A live queue for university office hours. Students join from their phone with a 
 - **Delivery:** Docker Compose, GitHub Actions, AWS (EC2, S3, ECR, SSM) managed with Terraform, nginx with Let's Encrypt
 - **Monitoring:** Prometheus metrics, Grafana Alloy, node_exporter and postgres_exporter, into Grafana Cloud
 - **Kubernetes practice:** a Helm chart, tested on a kind cluster in CI
+
+## Results so far
+
+What's been measured up to now. The usage numbers (students served, sessions run, wait times, uptime during office hours) start with the pilot; [`scripts/usage-report.sql`](scripts/usage-report.sql) pulls them from the database, and [docs/weekly-notes.md](docs/weekly-notes.md) keeps the weekly ones from Grafana.
+
+| | Result |
+|---|---|
+| Live | Over HTTPS (Let's Encrypt) since December 18, 2026. Every merge to `main` since then has deployed by itself through GitHub Actions, and each deploy checks that the live site runs the new version |
+| Tests | 299 back-end tests (pytest, against PostgreSQL, on Python 3.13 and 3.15), 68 front-end tests (Vitest), and 3 end-to-end tests (Playwright) run over HTTP, over HTTPS and on Kubernetes |
+| Role rules | Every endpoint checked for 5 kinds of people: 24 endpoints, 120 cases |
+| Load test | 200 students in one queue for 3 minutes: 0 of 12,403 requests failed, joining took 34 ms at the 95th percentile, and the line moved on every page within 0.33 s ([details](loadtest/README.md)). Measured on a Mac, not on the server |
+| Security scans | pip-audit and npm audit find no known vulnerabilities, and Trivy finds no high or critical vulnerability with a fix in either image |
+| Backups | Nightly to S3, and before every deploy. The first restore drill passed: all 8 tables matched the live database |
+| Cost | About $20.50 a month, paid from AWS credits (the estimate is in [docs/deploy.md](docs/deploy.md)) |
 
 ## How it works
 
@@ -145,7 +159,7 @@ GitHub Actions runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on ev
 - **Docker Compose:** builds the images on the newest base images, scans them with Trivy (`scripts/scan-images.sh`, which fails on any high or critical vulnerability with a fix), starts the containers, then runs `scripts/smoke-test.sh`: the web page, the API through nginx, the migrations, and a real magic-link sign-in read from Mailpit. Then `scripts/test-api-moves.sh` replaces the API with a container at a new address, as a deploy can, and checks nginx reaches it as soon as it's up. Then it runs the Playwright tests in Chromium. Next it backs up the database, restores the backup into a scratch database and then over the live one, and runs the Playwright tests again through the server's HTTPS nginx config, then checks its limit on sign-in links per client (`deploy/test-sign-in-limit.sh`). Last, `monitoring/test.sh` runs the monitoring containers with a local Prometheus in place of Grafana Cloud. A failed run keeps the Playwright report and traces as an artifact for 7 days.
 - **Terraform, monitoring config and shell scripts:** `terraform fmt` and `validate`, `terraform test` (only ports 80 and 443 are open to the internet), tflint with the AWS rules, shellcheck, promtool tests for every alert, a check that the dashboards match `monitoring/dashboards/make.py`, the Alloy config's format, and a rehearsal of the server's install script in Ubuntu 24.04.
 - **Kubernetes:** makes a kind cluster, installs the Helm chart with Traefik as the ingress controller, runs the Playwright tests through the Ingress, replaces the database pod and checks the data survived, then runs Playwright again. See [docs/kubernetes.md](docs/kubernetes.md).
-- **Deploy:** on pushes to `main`, after every other job passes, [`deploy.yml`](.github/workflows/deploy.yml) builds the images and installs them on the AWS server. It's skipped until the AWS setup in [docs/deploy.md](docs/deploy.md) is done.
+- **Deploy:** on pushes to `main`, after every other job passes, [`deploy.yml`](.github/workflows/deploy.yml) builds the images, installs them on the AWS server, and checks that the live site reports the new version. The one-time AWS setup is in [docs/deploy.md](docs/deploy.md).
 
 ## Deploying
 
@@ -175,7 +189,7 @@ The app also runs on Kubernetes from a Helm chart (`scripts/kind-up.sh` starts i
 
 ## Incidents
 
-None of these reached users: the app wasn't live yet. Each one has a test now, so it can't come back unnoticed.
+None of these reached students: the last one happened on the first day live, before anyone else used the app. Most have a test now, so they can't come back unnoticed.
 
 | Date | What happened | Why | Fix |
 |---|---|---|---|
@@ -186,7 +200,8 @@ None of these reached users: the app wasn't live yet. Each one has a test now, s
 | Dec 18, 2026 | Trivy found 4 critical CVEs in the web image's nginx | Its base image, `nginxinc/nginx-unprivileged`, had stopped getting updates in October | nginx's official image, run as the same non-root user; Trivy runs in CI now |
 | Dec 18, 2026 | The API wouldn't start on Kubernetes | The image named its user (`appuser`), and Kubernetes needs a number to check it isn't root | `USER 10001` (`49aa4c2`) |
 | Dec 18, 2026 | A front-end test failed in CI on a change that only touched the README | It checked the page's heading had focus the moment the heading appeared, which can be just before React's effect focuses it | Wait for the focus, in all five tests that did this (`c79162e`) |
-| Dec 18, 2026 | The first deploy couldn't sign in to AWS ("Not authorized to perform sts:AssumeRoleWithWebIdentity") | The repository uses GitHub's immutable OIDC subjects, which name it by its numeric IDs as well, and the AWS role trusted only the plain `owner/name` form | The role trusts the subject GitHub sends (`github_subject`), read from GitHub's API |
+| Dec 18, 2026 | The first deploy couldn't sign in to AWS ("Not authorized to perform sts:AssumeRoleWithWebIdentity") | The repository uses GitHub's immutable OIDC subjects, which name it by its numeric IDs as well, and the AWS role trusted only the plain `owner/name` form | The role trusts the subject GitHub sends (`github_subject`), read from GitHub's API (`23dae32`) |
+| Dec 18, 2026 | On the first day live, a sign-in looked like it had failed: Safari showed the sign-in page again | The link was asked for in Safari but opened in Chrome, the default browser, and a sign-in counts only in the browser where the link is opened | The screens and the email say to open the link in the same browser (`171bf37`). A code to type in would remove the problem ([known issues](docs/known-issues.md#sign-in)) |
 
 ## Docs
 
@@ -196,3 +211,4 @@ None of these reached users: the app wasn't live yet. Each one has a test now, s
 - [Kubernetes](docs/kubernetes.md): the Helm chart, running it on kind, and why the live app doesn't use it
 - [Load test](loadtest/README.md): 200 students in one queue, what broke and the fix
 - [Known issues](docs/known-issues.md): what's missing or weak, and what would fix it
+- [Weekly notes](docs/weekly-notes.md): uptime, response time and queue numbers, copied every Sunday

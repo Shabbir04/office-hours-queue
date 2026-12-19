@@ -130,6 +130,7 @@ These steps are yours: they need your AWS sign-in, a DuckDNS account and a Googl
 | Read logs | `sudo docker logs --tail 100 office-hours-queue-api-1` (or `-web-1`, `-db-1`) |
 | See backups | `aws s3 ls s3://<backup_bucket>/backups/` |
 | Back up now | `sudo systemctl start ohq-backup.service` |
+| Usage numbers (students served, sessions, waits) | `sudo docker exec -i office-hours-queue-db-1 sh -c 'psql -U "$POSTGRES_USER" -d office_hours' < /opt/ohq/current/scripts/usage-report.sql` |
 | Check the certificate renews | `sudo certbot renew --dry-run` |
 
 **Restore over the live database** (after data loss), on the server:

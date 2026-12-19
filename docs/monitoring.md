@@ -92,7 +92,7 @@ The free plan keeps 14 days of data. Copy the week's numbers into [weekly-notes.
 - **Uptime:** UptimeRobot → your monitor → the last 7 days.
 - **Response time:** in Grafana Explore, with the time range set to the last 7 days, run `histogram_quantile(0.95, sum by (le) (rate(ohq_http_request_duration_seconds_bucket[7d])))`.
 - **Median wait:** the same, with `histogram_quantile(0.5, sum by (le) (rate(ohq_queue_wait_seconds_bucket[7d])))`.
-- **Sessions run and students helped:** from the database, which keeps everything, so these can wait until week 17 if you prefer.
+- **Sessions run and students helped:** from the database, which keeps everything, so these can wait until week 17 if you prefer. `scripts/usage-report.sql` counts them ([how to run it](deploy.md#day-to-day)).
 
 ## How it's tested
 

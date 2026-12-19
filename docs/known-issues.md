@@ -29,6 +29,10 @@ The app runs none of these programs, and it doesn't use SQLite. CI fails on any 
 
 **Anyone with a luc.edu address can create a course**, and becomes its instructor. That's fine for one pilot course, but it's an open question in the [spec](spec.md#open-questions).
 
+## Sign-in
+
+**A sign-in counts only in the browser where the link is opened.** Email apps open links in the default browser, so someone who asks for a link in Safari and opens it in Chrome, or asks on a laptop and opens the email on a phone, is signed in only there. The screens and the email say to open the link in the same browser, or to copy it there. **What would fix it:** a short code in the email that can be typed on the page that asked for it.
+
 ## Kubernetes (practice only)
 
 The Helm chart is tested in CI but isn't how the app runs live ([why](kubernetes.md#why-the-live-app-stays-on-one-server)). It has no HTTPS, and no per-client sign-in limit, since nginx there sees every request coming from Traefik.
@@ -43,8 +47,5 @@ The Helm chart is tested in CI but isn't how the app runs live ([why](kubernetes
 
 These need the owner's own accounts or decisions, so they're not done in code:
 
-- The first deploy (`terraform apply`, DuckDNS, the Gmail app password, GitHub's repository variables): [deploy.md](deploy.md)
 - Grafana Cloud and UptimeRobot, and each alert firing once to the phone: [monitoring.md](monitoring.md)
-- A restore drill on the real server: the table in [deploy.md](deploy.md#restore-drills) is empty
-- Checking that sign-in emails from Gmail reach luc.edu inboxes, not spam
 - The "Send feedback" link opens a GitHub issue form, which works only if the repository is public or `VITE_FEEDBACK_URL` points somewhere else; the form also expects a `feedback` label in the repository
