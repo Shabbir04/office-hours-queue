@@ -45,6 +45,7 @@ def test_a_luc_edu_address_gets_a_one_time_link(db: Session, browser: Browser, m
     assert len(mailbox.sent) == 1
     assert mailbox.sent[0].to == "ana@luc.edu"
     assert "works once, for the next 15 minutes" in mailbox.sent[0].body
+    assert "only in the browser where you open it" in mailbox.sent[0].body
     token = link_token(mailbox)
     stored = db.scalars(select(LoginToken)).one()
     # Only the hash is stored, never the token itself.

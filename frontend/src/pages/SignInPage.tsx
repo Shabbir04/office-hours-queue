@@ -86,6 +86,13 @@ function AskForLink() {
               </p>
             </div>
           </div>
+          <div className="card-body">
+            <p>
+              Open the link in this browser: it signs you in only where you open it. If your email
+              opens links somewhere else, such as another browser or your phone, copy the link into
+              this browser’s address bar.
+            </p>
+          </div>
           <div className="card-footer">
             <button
               type="button"
@@ -185,7 +192,7 @@ function FinishSignIn({
           <div>
             <h2 id={`${ids}-heading`}>{error ? 'That link didn’t work' : 'You’re almost in'}</h2>
             <p className="card-desc">
-              {error ? 'Ask for a new link below.' : 'Press Sign in to finish. The link works once.'}
+              {error ? 'Ask for a new link below.' : 'Press Sign in to sign in on this browser. The link works once.'}
             </p>
           </div>
         </div>

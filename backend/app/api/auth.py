@@ -85,6 +85,8 @@ def send_sign_in_email(mailer: Mailer, metrics: Metrics, to: str, link: str, min
         "Hi,\n\n"
         "Open this link to sign in to Office Hours Queue. It works once, "
         f"for the next {minutes} minutes:\n\n{link}\n\n"
+        "It signs you in only in the browser where you open it. If it opens somewhere "
+        "other than where you use the queue, copy the link into that browser instead.\n\n"
         "If you didn't ask to sign in, you can ignore this email.\n"
     )
     try:

@@ -27,6 +27,7 @@ describe('signing in', () => {
     const heading = await screen.findByRole('heading', { name: 'Check your inbox' })
     await waitFor(() => expect(heading).toHaveFocus())
     expect(screen.getByText('ana@luc.edu')).toBeInTheDocument()
+    expect(screen.getByText(/Open the link in this browser/)).toBeInTheDocument()
     expect(calls.at(-1)).toEqual({
       method: 'POST',
       path: '/auth/magic-link',
