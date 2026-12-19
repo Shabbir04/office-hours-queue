@@ -60,7 +60,7 @@ These steps are yours, because they need a Grafana Cloud account. Until they're 
    ```bash
    aws ssm put-parameter --name /ohq/grafana_cloud_prometheus_url --type String --value "https://…/api/prom/push"
    aws ssm put-parameter --name /ohq/grafana_cloud_prometheus_user --type String --value "123456"
-   read -rs -p "Token: " t && aws ssm put-parameter --name /ohq/grafana_cloud_api_key --type SecureString --value "$t"; unset t
+   printf 'Token: '; read -rs t; echo; aws ssm put-parameter --name /ohq/grafana_cloud_api_key --type SecureString --value "$t"; unset t
    ```
 
    Then run the Deploy workflow: it sees the settings and starts Alloy, node_exporter and postgres_exporter.
@@ -75,7 +75,7 @@ These steps are yours, because they need a Grafana Cloud account. Until they're 
 6. **Upload the alert rules** with mimirtool. Make a second token with the `rules:write` scope for this, so Alloy's token can't change alerts. Use the Prometheus URL from step 2 without `/api/prom/push`:
 
    ```bash
-   read -rs -p "Rules token: " MIMIR_API_KEY && export MIMIR_API_KEY
+   printf 'Rules token: '; read -rs MIMIR_API_KEY; echo; export MIMIR_API_KEY
    docker run --rm -v "$PWD/monitoring:/m:ro" -e MIMIR_API_KEY grafana/mimirtool:3.2.7 rules load /m/alerts.yml \
      --address "https://prometheus-….grafana.net" --id 123456
    unset MIMIR_API_KEY
