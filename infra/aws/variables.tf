@@ -24,10 +24,16 @@ variable "alert_email" {
   }
 }
 
-variable "github_repository" {
-  description = "owner/name of the GitHub repository whose main branch may deploy."
+variable "github_subject" {
+  description = <<-EOT
+    How GitHub names this repository in its sign-in token's "sub" claim, before ":ref:".
+    This repository uses immutable subjects, which add the owner's and the repository's
+    numeric IDs, so a repository that later takes the same name can't deploy. Read it with:
+    gh api repos/OWNER/NAME/actions/oidc/customization/sub (sub_claim_prefix; without
+    immutable subjects it's repo:OWNER/NAME).
+  EOT
   type        = string
-  default     = "Shabbir04/office-hours-queue"
+  default     = "repo:Shabbir04@229892317/office-hours-queue@1499903857"
 }
 
 variable "create_github_oidc_provider" {

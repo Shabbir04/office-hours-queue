@@ -76,6 +76,8 @@ These steps are yours: they need your AWS sign-in, a DuckDNS account and a Googl
 
    If `apply` says the GitHub OIDC provider already exists, set `create_github_oidc_provider = false` and apply again.
 
+   The deploy role trusts only this repository's `main` branch, by the name GitHub gives it in its sign-in token (`github_subject`). This repository uses GitHub's immutable subjects, which add the owner's and the repository's numeric IDs. For a fork or a new repository, read yours with `gh api repos/OWNER/NAME/actions/oidc/customization/sub` and set `github_subject` to its `sub_claim_prefix`, or to `repo:OWNER/NAME` if immutable subjects are off. If it's wrong, the deploy fails with "Not authorized to perform sts:AssumeRoleWithWebIdentity".
+
 7. **Point DuckDNS at the server:** paste `terraform output -raw public_ip` into your subdomain's IP field on duckdns.org.
 
 8. **Gmail, for sign-in emails.** Make an [app password](https://myaccount.google.com/apppasswords) for the Gmail account the app sends from. Then store it in SSM Parameter Store, where only the server can read it. The `read` prompt keeps it out of your shell history:
