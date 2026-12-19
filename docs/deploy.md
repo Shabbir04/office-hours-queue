@@ -172,4 +172,4 @@ The real `apply` needs your AWS account, so CI checks everything short of it on 
 
 | Date | Backup | Result |
 |---|---|---|
-| _not yet_ | | |
+| Dec 18, 2026 | `office_hours-20261219T030323Z-nightly.dump` (22 KB), taken by hand through SSM | Restored into a scratch database at migration 0002. All 8 tables matched the live row counts, and the scratch database was dropped |
