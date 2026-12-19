@@ -2,7 +2,7 @@
 
 A live queue for university office hours. Students join from their phone with a topic and see their spot in line. TAs see who is next and call them in order, whether the student is in the room or on Zoom.
 
-**Status:** live at **https://officehours-luc.duckdns.org** since December 18, 2026, with no real users yet. The pilot with a Loyola University Chicago course is planned for February 2027.
+**Status:** first live at **https://officehours-luc.duckdns.org** on December 18, 2026, with no real users yet. The pilot with a Loyola University Chicago course is planned for February 2027. Until then the server may be paused to save AWS credits, so the link may not load.
 
 ## Stack
 

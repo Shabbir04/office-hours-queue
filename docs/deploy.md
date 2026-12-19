@@ -30,6 +30,8 @@ Before credits, in us-east-2. The free plan's credits pay for it.
 | S3, ECR, SSM Parameter Store, data out | cents |
 | **Total** | **about $20.50** |
 
+**Paused** (the server stopped, see [Day to day](#day-to-day)), it costs about $5.30 a month: the IP address and the disk.
+
 On $119.98 of credits that's about 5.8 months, longer than is left on the free plan, which ends May 19, 2027. Terraform sets two budgets that email you:
 
 - **Early warning, $5, after credits:** any real money being charged, for something the credits don't cover or because they ran out.
@@ -132,6 +134,8 @@ These steps are yours: they need your AWS sign-in, a DuckDNS account and a Googl
 | Back up now | `sudo systemctl start ohq-backup.service` |
 | Usage numbers (students served, sessions, waits) | `sudo docker exec -i office-hours-queue-db-1 sh -c 'psql -U "$POSTGRES_USER" -d office_hours' < /opt/ohq/current/scripts/usage-report.sql` |
 | Check the certificate renews | `sudo certbot renew --dry-run` |
+| Pause the server (site offline, data kept) | `aws ec2 stop-instances --instance-ids <instance_id>`. While it's stopped the Deploy job fails, so start it again before merging to `main`. |
+| Start it again | `aws ec2 start-instances --instance-ids <instance_id>`. The site answers again within about two minutes, at the same IP address, with the same data. |
 
 **Restore over the live database** (after data loss), on the server:
 
